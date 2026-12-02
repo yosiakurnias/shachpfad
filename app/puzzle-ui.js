@@ -53,6 +53,7 @@ export function createPuzzleUI({ board, askPromotion, closePromotion }) {
   let timers = [];
   let run = null; // PuzzleRun
   let solution = null; // null | 'playing' | 'done'
+  let replaySolution = false; // left Puzzles while the solution was playing
   let wrongShown = false; // the wrong move is on the board for a moment
   let lastMove = []; // [from, to] highlighted
   let marks = {}; // {square: 'hint' | 'wrong' | 'right'}
@@ -191,7 +192,7 @@ export function createPuzzleUI({ board, askPromotion, closePromotion }) {
   }
 
   function loadPuzzles() {
-    if (puzzles) return Promise.resolve(true);
+    if (puzzles && puzzles.length) return Promise.resolve(true);
     if (!loadPromise) {
       loadPromise = fetch(PUZZLE_URL)
         .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
@@ -233,7 +234,7 @@ export function createPuzzleUI({ board, askPromotion, closePromotion }) {
   function begin(newRun, rated) {
     invalidate();
     run = newRun;
-    solution = null; wrongShown = false; lastMove = []; marks = {}; arrows = []; note = '';
+    solution = null; replaySolution = false; wrongShown = false; lastMove = []; marks = {}; arrows = []; note = '';
     progress.current = { id: run.id, rated: !!rated };
     if (!progress.seen.includes(run.id)) progress.seen.push(run.id);
     progress.seen = progress.seen.slice(-5000);
@@ -392,7 +393,7 @@ export function createPuzzleUI({ board, askPromotion, closePromotion }) {
     active = true;
     const tok = ++token;
     renderPanel();
-    if (!puzzles) {
+    if (!puzzles || !puzzles.length) {
       const ok = await loadPuzzles();
       if (tok !== token || !active) return;
       if (!ok) { renderPanel(); return; }
@@ -402,15 +403,21 @@ export function createPuzzleUI({ board, askPromotion, closePromotion }) {
       const resumed = resumeRun();
       const rated = !!(progress.current && progress.current.rated);
       const r = resumed || pickRun();
-      if (!r) { loadFailed = true; renderPanel(); return; }
+      if (!r) { puzzles = null; loadFailed = true; renderPanel(); return; } // nothing playable: Try again re-fetches
       begin(r, resumed ? rated : false);
       return;
     }
     // coming back from Play: show the same puzzle again
     board.setOrientation(orientationOf(run));
     board.select(null);
-    if (solution === 'playing') solution = 'done';
     wrongShown = false;
+    if (replaySolution) {
+      // the solution was still playing when the user left: show it again from the start
+      replaySolution = false;
+      solution = null;
+      onShowSolution();
+      return;
+    }
     if (run.state === 'failed' || run.state === 'solved' || solution) {
       // keep the position the puzzle was left in: failed -> before the wrong move
       draw(run.fen());
@@ -425,7 +432,7 @@ export function createPuzzleUI({ board, askPromotion, closePromotion }) {
     active = false;
     invalidate();
     wrongShown = false;
-    if (solution === 'playing') solution = 'done';
+    if (solution === 'playing') replaySolution = true;
   }
 
   // ---------- wiring ----------

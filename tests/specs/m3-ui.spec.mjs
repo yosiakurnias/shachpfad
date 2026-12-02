@@ -53,10 +53,11 @@ const test = base.extend({
         await blockLocalEngine(page);
         await page.route('https://unpkg.com/**', (r) => r.abort());
       }
-      const file = { status };
+      const file = { status, body: puzzles };
       page.fileStatus = (st) => { file.status = st; }; // lets a test make the file "come back"
+      page.fileBody = (b) => { file.body = b; }; // ... or be fixed
       await page.route('**/puzzles/puzzles.json', (r) => (file.status === 200
-        ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(puzzles) })
+        ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(file.body) })
         : r.fulfill({ status: file.status, body: 'nope' })));
       if (seed !== undefined) {
         await page.addInitScript(([k, v]) => { try { if (localStorage.getItem(k) === null) localStorage.setItem(k, v); } catch (_) { /* ignore */ } }, [KEY, typeof seed === 'string' ? seed : JSON.stringify(seed)]);
@@ -564,6 +565,32 @@ test('U5 puzzle file fails to load: friendly message + Try again; play mode unaf
   await page.locator('#pz-error-retry').click();
   await expect(page.locator('#pz-error')).toBeHidden();
   await waitUserTurn(page);
+});
+
+// Regression (QA M3 defect 1): a file that parses but has no playable puzzle left "Try again" dead until reload.
+test('U5 regression: a file with only unplayable puzzles recovers with Try again once fixed', async ({ open }) => {
+  const bad = [['bad01', '8/8/8/8/8/8/8/8 w - - 0 1', 'a1a2 a2a3', 800, 'fork']];
+  const page = await open('#puzzles', { puzzles: bad });
+  await expect(page.locator('#pz-error')).toBeVisible();
+  page.fileBody(FIX);
+  await page.locator('#pz-error-retry').click();
+  await expect(page.locator('#pz-error')).toBeHidden();
+  await waitUserTurn(page);
+});
+
+// Regression (QA M3 observation): leaving while the solution plays came back as "Solution shown" on the old position.
+test('P3 regression: leaving during Show solution replays it on return and ends on the final position', async ({ open }) => {
+  const page = await open('#puzzles', { seed: seedAt(MULTI) });
+  await waitUserTurn(page);
+  await page.locator('#pz-solution').click();
+  await expect.poll(async () => (await cur(page)).solution).toBe('playing');
+  await toPlay(page);
+  await page.locator('#mode-puzzles').click();
+  await expect.poll(async () => (await cur(page)).solution, { timeout: 10000 }).toBe('done');
+  const c = new Chess(byId(MULTI)[1]);
+  for (const u of byId(MULTI)[2].split(' ')) c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+  expect(await placement(page)).toBe(c.fen().split(' ')[0]);
+  expect((await progress(page)).attempts.length).toBe(1); // still rated once
 });
 
 test('U5 a file that is not a puzzle list is an error, not a crash', async ({ open }) => {

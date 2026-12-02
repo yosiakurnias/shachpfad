@@ -1,0 +1,21 @@
+{
+ "sheet": {
+  "x": 420,
+  "y": 214.328125,
+  "width": 440,
+  "height": 371.328125
+ },
+ "problems": [],
+ "labels": [
+  "1 · Squire ~400",
+  "2 · Archer ~600",
+  "3 · Man-at-Arms ~800",
+  "4 · Knight ~1000",
+  "5 · Captain ~1200",
+  "6 · Baron ~1400",
+  "7 · Earl ~1700",
+  "8 · Duke ~2000",
+  "9 · Prince ~2300",
+  "10 · King ~2700+"
+ ]
+}

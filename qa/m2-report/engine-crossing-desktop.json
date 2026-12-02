@@ -1,0 +1,202 @@
+{
+ "out": [
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "b1c3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1e2",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "b1c3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "f1e2",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "d2d4",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "f1c4",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "b1c3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "d2d4",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "b1c3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  },
+  {
+   "a": null,
+   "b": null,
+   "w": "g1f3",
+   "legal": true
+  }
+ ],
+ "analyse": [
+  {
+   "move": "g1f3",
+   "san": "Nf3",
+   "scoreCp": 32,
+   "depth": 10,
+   "pv": [
+    "g1f3",
+    "b8c6",
+    "f1b5",
+    "a7a6",
+    "b5a4",
+    "g8f6",
+    "e1g1",
+    "f8e7",
+    "f1e1",
+    "b7b5",
+    "a4b3",
+    "e8g8",
+    "c2c3",
+    "c6a5",
+    "b3c2"
+   ]
+  },
+  {
+   "move": "b1c3",
+   "san": "Nc3",
+   "scoreCp": 4,
+   "depth": 10,
+   "pv": [
+    "b1c3",
+    "g8f6",
+    "g1f3",
+    "b8c6",
+    "f1b5",
+    "c6d4",
+    "f3e5",
+    "d8e7",
+    "e5f3",
+    "d4b5",
+    "c3b5",
+    "e7e4",
+    "d1e2",
+    "e4e2",
+    "e1e2"
+   ]
+  },
+  {
+   "move": "f1c4",
+   "san": "Bc4",
+   "scoreCp": 2,
+   "depth": 10,
+   "pv": [
+    "f1c4",
+    "g8f6",
+    "d2d3",
+    "c7c6",
+    "g1f3",
+    "d7d5",
+    "c4b3",
+    "a7a5",
+    "a2a4",
+    "f8b4",
+    "c2c3",
+    "b4d6",
+    "c1g5",
+    "d5e4",
+    "d3e4",
+    "h7h6",
+    "g5h4",
+    "d8e7",
+    "b1d2",
+    "b8a6",
+    "d2c4"
+   ]
+  }
+ ],
+ "ms": 25.5
+}

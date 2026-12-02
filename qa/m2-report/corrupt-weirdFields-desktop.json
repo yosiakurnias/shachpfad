@@ -1,0 +1,24 @@
+{
+ "session": {
+  "mode": "bot",
+  "userColor": "w",
+  "level": 10
+ },
+ "fen": "rnbqkbnr/pppp1ppp/8/4p3/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 2",
+ "hist": [
+  "e5"
+ ],
+ "setup": false,
+ "thinking": false,
+ "status": "Your move",
+ "levelOut": "",
+ "stats": {
+  "botMoves": 1,
+  "botIllegal": 0,
+  "botFailures": 0,
+  "botTimes": [
+   1603
+  ],
+  "lastError": ""
+ }
+}

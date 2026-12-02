@@ -1,0 +1,19 @@
+{
+ "loaded": true,
+ "ms": 1774,
+ "state": "ready",
+ "label": "Engine: Stockfish 19 lite · JS (CDN)",
+ "detailsShown": true,
+ "attempts": [
+  "A/auto FAIL 147ms - worker script failed to load or threw",
+  "B/auto FAIL 128ms - Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The scrip",
+  "C/asm OK 1329ms "
+ ],
+ "kind": "blob-inline",
+ "mode": "asm",
+ "csp": 0,
+ "move": "Nc6 in 429 ms",
+ "msg": null,
+ "errors": [],
+ "foreign": []
+}

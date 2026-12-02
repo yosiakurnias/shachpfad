@@ -1,0 +1,17 @@
+{
+ "loaded": true,
+ "ms": 3088,
+ "state": "ready",
+ "label": "Engine: Stockfish 19 lite · JS (CDN)",
+ "detailsShown": true,
+ "attempts": [
+  "A/asm OK 2826ms "
+ ],
+ "kind": "own",
+ "mode": "asm",
+ "csp": 1,
+ "move": "d5 in 919 ms",
+ "msg": null,
+ "errors": [],
+ "foreign": []
+}

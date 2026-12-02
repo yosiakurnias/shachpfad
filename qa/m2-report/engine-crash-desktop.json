@@ -1,0 +1,117 @@
+{
+ "crash": {
+  "r": "rejected: Program terminated with exit(1)",
+  "ms": 312,
+  "d": {
+   "mode": "wasm",
+   "source": "WASM (CDN)",
+   "kind": "own",
+   "attempts": [
+    {
+     "tier": "A",
+     "worker": "own-file",
+     "path": "wasm",
+     "ok": true,
+     "error": "",
+     "ms": 372,
+     "wasmType": "object",
+     "probe": "ok"
+    },
+    {
+     "tier": "A",
+     "worker": "own-file",
+     "path": "wasm",
+     "ok": true,
+     "error": "",
+     "ms": 305,
+     "wasmType": "object",
+     "probe": "ok"
+    }
+   ],
+   "workerInfo": {
+    "kind": "own",
+    "wasmType": "object",
+    "probe": {
+     "ok": true,
+     "why": ""
+    }
+   },
+   "cspViolations": [],
+   "crashes": 2,
+   "lastCrash": "Program terminated with exit(1)"
+  }
+ },
+ "afterCrashHist": [
+  "e4",
+  "e6"
+ ],
+ "silentDeathRecoverMs": 9523,
+ "st": {
+  "h": [
+   "d4",
+   "Nf6"
+  ],
+  "mode": "bot",
+  "status": "Your move",
+  "msg": null,
+  "movable": 16,
+  "d": {
+   "mode": "asm",
+   "source": "JS (CDN)",
+   "kind": "own",
+   "attempts": [
+    {
+     "tier": "A",
+     "worker": "own-file",
+     "path": "wasm",
+     "ok": true,
+     "error": "",
+     "ms": 372,
+     "wasmType": "object",
+     "probe": "ok"
+    },
+    {
+     "tier": "A",
+     "worker": "own-file",
+     "path": "wasm",
+     "ok": true,
+     "error": "",
+     "ms": 305,
+     "wasmType": "object",
+     "probe": "ok"
+    },
+    {
+     "tier": "A",
+     "worker": "own-file",
+     "path": "asm",
+     "ok": true,
+     "error": "",
+     "ms": 1561,
+     "wasmType": "object",
+     "probe": "ok"
+    },
+    {
+     "tier": "A",
+     "worker": "own-file",
+     "path": "asm",
+     "ok": true,
+     "error": "",
+     "ms": 1482,
+     "wasmType": "object",
+     "probe": "ok"
+    }
+   ],
+   "workerInfo": {
+    "kind": "own",
+    "wasmType": "object",
+    "probe": {
+     "ok": true,
+     "why": ""
+    }
+   },
+   "cspViolations": [],
+   "crashes": 3,
+   "lastCrash": "no answer from the engine within 7 s"
+  }
+ }
+}

@@ -1,0 +1,18 @@
+{
+ "loaded": true,
+ "ms": 885,
+ "state": "ready",
+ "label": "Engine: Stockfish 19 lite · WASM (CDN)",
+ "detailsShown": true,
+ "attempts": [
+  "A/auto FAIL 20ms - could not create own worker: Failed to construct 'Worker': Script at 'http://127.0.0.1:419",
+  "B/wasm OK 379ms "
+ ],
+ "kind": "blob-import",
+ "mode": "wasm",
+ "csp": 0,
+ "move": "e5 in 74 ms",
+ "msg": null,
+ "errors": [],
+ "foreign": []
+}

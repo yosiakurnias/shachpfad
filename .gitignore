@@ -1,0 +1,7 @@
+node_modules/
+test-results/
+playwright-report/
+tests/shots/
+qa/shots/
+qa/*.txt
+.DS_Store

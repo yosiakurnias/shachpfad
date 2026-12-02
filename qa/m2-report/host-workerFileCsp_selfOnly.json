@@ -1,0 +1,18 @@
+{
+ "loaded": true,
+ "ms": 909,
+ "state": "ready",
+ "label": "Engine: Stockfish 19 lite · WASM (CDN)",
+ "detailsShown": true,
+ "attempts": [
+  "A/asm FAIL 184ms - Could not load asm.js build (https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-asm.js): ",
+  "B/wasm OK 420ms "
+ ],
+ "kind": "blob-import",
+ "mode": "wasm",
+ "csp": 2,
+ "move": "a6 in 30 ms",
+ "msg": null,
+ "errors": [],
+ "foreign": []
+}

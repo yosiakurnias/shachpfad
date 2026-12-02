@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Schachpfad</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1 class="brand"><span class="brand-mark" aria-hidden="true">&#9822;</span> Schachpfad</h1>
+    <span class="opponent" id="opponent" aria-live="polite"></span>
+  </header>
+
+  <main class="layout">
+    <section class="board-area" aria-label="Board">
+      <div class="board-wrap" id="board-wrap">
+        <div id="board"></div>
+
+        <div class="overlay promo" id="promo" hidden>
+          <div class="card" role="dialog" aria-modal="true" aria-labelledby="promo-title">
+            <h2 id="promo-title" class="card-title">Promote pawn to</h2>
+            <div class="promo-choices" id="promo-choices">
+              <button type="button" class="promo-btn" data-piece="q" aria-label="Queen"><img alt="" draggable="false"></button>
+              <button type="button" class="promo-btn" data-piece="r" aria-label="Rook"><img alt="" draggable="false"></button>
+              <button type="button" class="promo-btn" data-piece="b" aria-label="Bishop"><img alt="" draggable="false"></button>
+              <button type="button" class="promo-btn" data-piece="n" aria-label="Knight"><img alt="" draggable="false"></button>
+            </div>
+            <button type="button" class="btn btn-quiet" id="promo-cancel">Cancel</button>
+          </div>
+        </div>
+
+        <div class="overlay confirm" id="confirm" hidden>
+          <div class="card" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title">
+            <h2 class="card-title" id="confirm-title">Resign this game?</h2>
+            <p class="result-detail" id="confirm-detail">The game will end as a loss.</p>
+            <div class="card-actions">
+              <button type="button" class="btn btn-danger" id="confirm-yes">Resign</button>
+              <button type="button" class="btn" id="confirm-no">Keep playing</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overlay result" id="result" hidden>
+          <div class="card" role="dialog" aria-labelledby="result-title" aria-describedby="result-detail">
+            <p class="result-score" id="result-score"></p>
+            <h2 class="card-title" id="result-title"></h2>
+            <p class="result-detail" id="result-detail"></p>
+            <div class="card-actions">
+              <button type="button" class="btn btn-primary" id="result-new">New game</button>
+              <button type="button" class="btn" id="result-close">View board</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="panel" aria-label="Game panel">
+      <div class="status" id="status" aria-live="polite">
+        <span class="turn-dot" id="turn-dot" aria-hidden="true"></span>
+        <span id="status-text">White to move</span>
+        <span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+      <div class="controls">
+        <button type="button" class="btn btn-primary" id="btn-new">New game</button>
+        <button type="button" class="btn" id="btn-undo">Undo</button>
+        <button type="button" class="btn" id="btn-flip" aria-label="Flip board">Flip</button>
+        <button type="button" class="btn" id="btn-resign">Resign</button>
+      </div>
+      <div class="notice" id="engine-msg" role="status" hidden>
+        <span id="engine-msg-text"></span>
+        <button type="button" class="btn" id="engine-retry" hidden>Try the bot again</button>
+      </div>
+      <div class="moves-box">
+        <h2 class="moves-title">Moves</h2>
+        <div class="moves" id="moves" aria-live="off"></div>
+      </div>
+      <p class="about" id="engine-info">Engine: loading…</p>
+      <details class="engine-details" id="engine-details" hidden>
+        <summary>Engine details</summary>
+        <pre class="engine-diag" id="engine-diag"></pre>
+        <div class="engine-copy-row">
+          <button type="button" class="btn" id="engine-copy">Copy details</button>
+          <span class="engine-copy-status" id="engine-copy-status" role="status"></span>
+        </div>
+      </details>
+    </aside>
+  </main>
+
+  <div class="sheet-backdrop" id="setup" hidden>
+    <form class="sheet" id="setup-form" role="dialog" aria-modal="true" aria-labelledby="setup-title" novalidate>
+      <h2 class="sheet-title" id="setup-title">New game</h2>
+
+      <fieldset class="field">
+        <legend>Opponent</legend>
+        <div class="seg">
+          <label><input type="radio" name="opponent" value="bot" checked><span>Bot</span></label>
+          <label><input type="radio" name="opponent" value="human"><span>Two players</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field" id="color-field">
+        <legend>Your colour</legend>
+        <div class="seg">
+          <label><input type="radio" name="color" value="w" checked><span>White</span></label>
+          <label><input type="radio" name="color" value="b"><span>Black</span></label>
+          <label><input type="radio" name="color" value="random"><span>Random</span></label>
+        </div>
+      </fieldset>
+
+      <div class="field" id="level-field">
+        <div class="level-head">
+          <label for="level" class="legend">Bot level</label>
+          <output id="level-out" for="level" class="level-out"></output>
+        </div>
+        <div class="level-row">
+          <button type="button" class="btn step" id="level-down" aria-label="Easier">&minus;</button>
+          <input type="range" id="level" name="level" min="1" max="10" step="1" value="2">
+          <button type="button" class="btn step" id="level-up" aria-label="Harder">+</button>
+        </div>
+      </div>
+
+      <p class="notice" id="setup-engine-msg" hidden></p>
+
+      <div class="sheet-actions">
+        <button type="button" class="btn" id="setup-cancel">Cancel</button>
+        <button type="submit" class="btn btn-primary" id="setup-start">Start game</button>
+      </div>
+    </form>
+  </div>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{
+ "pre": {
+  "w": 318,
+  "scrollW": 318,
+  "clientW": 318,
+  "font": "12px",
+  "ws": "pre-wrap",
+  "overflowX": "auto",
+  "pageSW": 360
+ },
+ "btn": {
+  "x": 21,
+  "y": 668.8125,
+  "width": 91.875,
+  "height": 44
+ },
+ "status": "Copied.",
+ "clipStart": "Schachpfad engine report\nResult: WASM (CDN) via tier B (blob-import)\nAttempts:\n ",
+ "selLen": 0,
+ "errs": []
+}

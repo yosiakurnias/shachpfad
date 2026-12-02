@@ -1,0 +1,18 @@
+{
+ "loaded": true,
+ "ms": 20145,
+ "state": "failed",
+ "label": "Engine: unavailable",
+ "detailsShown": true,
+ "attempts": [
+  "A/wasm FAIL 8019ms - no answer within 8 s",
+  "A/asm FAIL 11982ms - no answer within 12 s"
+ ],
+ "kind": null,
+ "mode": null,
+ "csp": 0,
+ "move": null,
+ "msg": "\n        The chess bot could not start on this device. You can still play two-player games on one screen.\n        Try the bot again\n      ",
+ "errors": [],
+ "foreign": []
+}

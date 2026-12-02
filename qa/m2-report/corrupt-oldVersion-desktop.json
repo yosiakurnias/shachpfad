@@ -1,0 +1,20 @@
+{
+ "session": {
+  "mode": "human",
+  "userColor": "w",
+  "level": 2
+ },
+ "fen": "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1",
+ "hist": [],
+ "setup": true,
+ "thinking": false,
+ "status": "White to move",
+ "levelOut": "2 · Archer ~600",
+ "stats": {
+  "botMoves": 0,
+  "botIllegal": 0,
+  "botFailures": 0,
+  "botTimes": [],
+  "lastError": ""
+ }
+}

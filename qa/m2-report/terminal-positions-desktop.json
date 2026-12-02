@@ -1,0 +1,342 @@
+{
+ "mated": {
+  "legal": [],
+  "levels": [
+   {
+    "lv": 1,
+    "m": null,
+    "ok": null,
+    "ms": 4
+   },
+   {
+    "lv": 2,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 3,
+    "m": null,
+    "ok": null,
+    "ms": 2
+   },
+   {
+    "lv": 4,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 5,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 6,
+    "m": null,
+    "ok": null,
+    "ms": 2
+   },
+   {
+    "lv": 7,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 8,
+    "m": null,
+    "ok": null,
+    "ms": 2
+   },
+   {
+    "lv": 9,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 10,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   }
+  ]
+ },
+ "stalemate": {
+  "legal": [],
+  "levels": [
+   {
+    "lv": 1,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 2,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 3,
+    "m": null,
+    "ok": null,
+    "ms": 0
+   },
+   {
+    "lv": 4,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 5,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 6,
+    "m": null,
+    "ok": null,
+    "ms": 0
+   },
+   {
+    "lv": 7,
+    "m": null,
+    "ok": null,
+    "ms": 4
+   },
+   {
+    "lv": 8,
+    "m": null,
+    "ok": null,
+    "ms": 1
+   },
+   {
+    "lv": 9,
+    "m": null,
+    "ok": null,
+    "ms": 0
+   },
+   {
+    "lv": 10,
+    "m": null,
+    "ok": null,
+    "ms": 0
+   }
+  ]
+ },
+ "oneMove": {
+  "legal": [
+   "h5"
+  ],
+  "levels": [
+   {
+    "lv": 1,
+    "m": "h5",
+    "ok": true,
+    "ms": 87
+   },
+   {
+    "lv": 2,
+    "m": "h5",
+    "ok": true,
+    "ms": 3
+   },
+   {
+    "lv": 3,
+    "m": "h5",
+    "ok": true,
+    "ms": 4
+   },
+   {
+    "lv": 4,
+    "m": "h5",
+    "ok": true,
+    "ms": 6
+   },
+   {
+    "lv": 5,
+    "m": "h5",
+    "ok": true,
+    "ms": 1
+   },
+   {
+    "lv": 6,
+    "m": "h5",
+    "ok": true,
+    "ms": 2
+   },
+   {
+    "lv": 7,
+    "m": "h5",
+    "ok": true,
+    "ms": 4
+   },
+   {
+    "lv": 8,
+    "m": "h5",
+    "ok": true,
+    "ms": 431
+   },
+   {
+    "lv": 9,
+    "m": "h5",
+    "ok": true,
+    "ms": 135
+   },
+   {
+    "lv": 10,
+    "m": "h5",
+    "ok": true,
+    "ms": 1602
+   }
+  ]
+ },
+ "onlyKingMove": {
+  "legal": [
+   "Kb8"
+  ],
+  "levels": [
+   {
+    "lv": 1,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 2
+   },
+   {
+    "lv": 2,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 1
+   },
+   {
+    "lv": 3,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 1
+   },
+   {
+    "lv": 4,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 8
+   },
+   {
+    "lv": 5,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 2
+   },
+   {
+    "lv": 6,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 1
+   },
+   {
+    "lv": 7,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 1
+   },
+   {
+    "lv": 8,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 2
+   },
+   {
+    "lv": 9,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 1
+   },
+   {
+    "lv": 10,
+    "m": "Kb8",
+    "ok": true,
+    "ms": 17
+   }
+  ]
+ },
+ "promoOnly": {
+  "legal": [
+   "Ka4",
+   "Kb4",
+   "Kc4",
+   "Kc3",
+   "Ka3",
+   "a1=N",
+   "a1=B",
+   "a1=R+",
+   "a1=Q+"
+  ],
+  "levels": [
+   {
+    "lv": 1,
+    "m": "Kc3",
+    "ok": true,
+    "ms": 19
+   },
+   {
+    "lv": 2,
+    "m": "Kc3",
+    "ok": true,
+    "ms": 36
+   },
+   {
+    "lv": 3,
+    "m": "Kc3",
+    "ok": true,
+    "ms": 20
+   },
+   {
+    "lv": 4,
+    "m": "Kc3",
+    "ok": true,
+    "ms": 16
+   },
+   {
+    "lv": 5,
+    "m": "Kc3",
+    "ok": true,
+    "ms": 4
+   },
+   {
+    "lv": 6,
+    "m": "a1=R+",
+    "ok": true,
+    "ms": 5
+   },
+   {
+    "lv": 7,
+    "m": "Kc3",
+    "ok": true,
+    "ms": 13
+   },
+   {
+    "lv": 8,
+    "m": "Kc3",
+    "ok": true,
+    "ms": 109
+   },
+   {
+    "lv": 9,
+    "m": "a1=Q+",
+    "ok": true,
+    "ms": 233
+   },
+   {
+    "lv": 10,
+    "m": "a1=Q+",
+    "ok": true,
+    "ms": 1602
+   }
+  ]
+ },
+ "analyseMated": []
+}

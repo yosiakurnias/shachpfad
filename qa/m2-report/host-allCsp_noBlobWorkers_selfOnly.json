@@ -1,0 +1,19 @@
+{
+ "loaded": true,
+ "ms": 585,
+ "state": "failed",
+ "label": "Engine: unavailable",
+ "detailsShown": true,
+ "attempts": [
+  "A/asm FAIL 100ms - Could not load asm.js build (https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-asm.js): ",
+  "B/auto FAIL 6ms - worker script failed to load or threw",
+  "C/asm FAIL 80ms - worker script failed to load or threw"
+ ],
+ "kind": null,
+ "mode": null,
+ "csp": 2,
+ "move": null,
+ "msg": "\n        The chess bot could not start on this device. You can still play two-player games on one screen.\n        Try the bot again\n      ",
+ "errors": [],
+ "foreign": []
+}

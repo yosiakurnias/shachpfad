@@ -655,7 +655,7 @@ $('confirm-yes').addEventListener('click', () => {
   cancelBot();
   game.resign(session.mode === 'bot' ? session.userColor : game.turn());
 });
-$('result-close').addEventListener('click', () => { resultDismissed = true; ui.result.hidden = true; });
+$('result-close').addEventListener('click', () => { resultDismissed = true; ui.result.hidden = true; rv.refresh(); });
 
 // ---------- switching modes (U1, U2) ----------
 function setMode(next) {

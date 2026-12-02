@@ -23,6 +23,7 @@ const MOVETIME = 300; // ms per position (A1)
 const RETRY_DELAY = 600; // F2: a bad try stays visible this long
 const START_DELAY = 1500; // F4: "Now win the game from here!" before the practice game starts
 const CACHE_KEY = 'analysis.v1';
+const CLEARED_KEY = 'practice.cleared.v1'; // {practice id: plies already decided}; kept apart so the list schema stays exactly G5's
 const MAX_CACHE = 3;
 const ARROW_THREAT = 'rgba(176, 28, 20, .92)';
 const ARROW_BEST = 'rgba(14, 84, 160, .92)';
@@ -162,6 +163,7 @@ export function createReviewUI(ctx) {
   let fix = null; // the fix step in view
   let practice = null; // the practice game in play
   let lastError = ''; // why the last analysis failed (shown on the result card)
+  let checkTimeout = 10000; // ms before an unanswered mistake check is given up
   let inflight = 0; // our own engine requests that are running (so stopping never touches anybody else's)
 
   /** Stop our pending engine work, and only ours. */
@@ -776,6 +778,7 @@ export function createReviewUI(ctx) {
     if (!practice || practice.outcome === 'won') return;
     const list = loadList();
     const e = { ...practice.entry, moves: moves || game.uciHistory(), status: 'unfinished' };
+    saveCleared(e.id, practice.cleared);
     practice.entry = e;
     const i = list.findIndex((p) => p.id === e.id);
     if (i >= 0) list[i] = e; else list.unshift(e);
@@ -786,7 +789,21 @@ export function createReviewUI(ctx) {
     saveList(loadList().filter((p) => p.id !== id));
   }
 
+  function loadCleared() {
+    const raw = store.load(CLEARED_KEY);
+    return isObj(raw) ? raw : {};
+  }
+  function saveCleared(id, n) {
+    const m = loadCleared();
+    m[id] = n;
+    const live = new Set(loadList().map((p) => p.id).concat(id)); // forget practices that left the list
+    for (const k of Object.keys(m)) if (!live.has(k)) delete m[k];
+    store.save(CLEARED_KEY, m);
+  }
+
   function defaultCleared(entry) {
+    const c0 = Object.hasOwn(loadCleared(), entry.id) ? loadCleared()[entry.id] : null;
+    if (Number.isInteger(c0) && c0 >= 0 && c0 <= entry.moves.length) return c0;
     try {
       const c = new Chess(entry.startFen);
       for (const u of entry.moves) playUci(c, u);
@@ -800,7 +817,7 @@ export function createReviewUI(ctx) {
     invalidate();
     rvw = null; fix = null; analysis = null;
     const marks = {};
-    if (isObj(st.marks)) for (const [k, v] of Object.entries(st.marks)) if (/^\d+$/.test(k) && LABEL_SYMBOL[v]) marks[k] = v;
+    if (isObj(st.marks)) for (const [k, v] of Object.entries(st.marks)) if (/^\d+$/.test(k) && typeof v === 'string' && Object.hasOwn(LABEL_SYMBOL, v)) marks[k] = v;
     practice = {
       entry,
       cleared: Number.isInteger(st.cleared) && st.cleared >= 0 ? st.cleared : defaultCleared(entry),
@@ -834,6 +851,7 @@ export function createReviewUI(ctx) {
     if (label2) practice.marks[n] = label2;
     practice.cleared = n;
     practice.check = null;
+    upsertActive();
     ctx.render();
     ctx.maybeBotMove();
   }
@@ -850,6 +868,10 @@ export function createReviewUI(ctx) {
     const p = practice;
     p.check = { ply: n, fen: afterFen, status: 'running' };
     ctx.render();
+    // a check that never answers must not hold the game up for ever: after a while the move counts as unchecked
+    after(checkTimeout, () => {
+      if (practice === p && p.check && p.check.status === 'running' && p.check.fen === afterFen && game.fen() === afterFen) clearMove(null);
+    });
     const stale = () => e !== epoch || practice !== p || !p.check || p.check.fen !== afterFen || game.fen() !== afterFen || !!game.result();
     Promise.all([evalFen(before), evalFen(afterFen)]).then(([b, a]) => {
       if (stale()) return;
@@ -1144,6 +1166,7 @@ export function createReviewUI(ctx) {
   renderChrome();
 
   const hook = {
+    setCheckTimeout(ms) { checkTimeout = Number(ms) > 0 ? Number(ms) : 10000; },
     setAnalyser(fn) {
       customAnalyser = typeof fn === 'function' ? fn : null;
       evalMap = new Map(); // earlier answers came from the other analyser

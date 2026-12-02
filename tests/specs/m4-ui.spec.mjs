@@ -1054,3 +1054,51 @@ for (const theme of ['light', 'dark']) {
     await landscape(page, info, 'mistake-card');
   });
 }
+
+// ---------------------------------------------------------------- QA defects D1-D3 and the check timeout
+test('D1 V1: after "View board" the panel Review button is there at once (engine already ready)', async ({ open }) => {
+  const page = await open({ game: gameRecord({ ...G4, resigned: 'w' }), toy: { overrides: G4_TABLE } });
+  await page.waitForFunction(() => window.schachpfad.engineState === 'ready', null, { timeout: 40000 });
+  await expect(page.locator('#btn-review')).toBeEnabled();
+  await tap(page, '#result-close');
+  await expect(page.locator('#btn-review-panel')).toBeVisible();
+  await expect(page.locator('#btn-review-panel')).toBeEnabled();
+});
+
+test('D2 G5: blunder, Play on, Quit while the bot thinks, Resume - no second card for the move already decided', async ({ open }) => {
+  const page = await open(practiceOpen());
+  await page.evaluate(() => window.schachpfad.setBotDelayScale(30)); // the bot stays "thinking" long enough
+  await mv(page, 'g1h1');
+  await expect(page.locator('#mistake-card')).toBeVisible();
+  await tap(page, '#mc-playon');
+  await expect(page.locator('#mistake-card')).toBeHidden();
+  await tap(page, '#rv-quit');
+  await page.locator('#setup-cancel').click();
+  const saved = await storedList(page);
+  expect(saved[0].moves).toEqual(['g1h1']);
+  expect(Object.keys(saved[0]).sort()).toEqual(['color', 'id', 'level', 'mistakeSan', 'moves', 'sourceGameDate', 'startFen', 'status']);
+  await page.evaluate(() => window.schachpfad.setBotDelayScale(0));
+  await tap(page, '#btn-practice-list');
+  await tap(page, '.pr-resume');
+  await screenIs(page, 'practice');
+  await sleep(page, 1500);
+  await expect(page.locator('#mistake-card')).toBeHidden();
+  expect((await rstate(page)).practice.check).toBeNull();
+  await expect.poll(async () => (await gstate(page)).history.length, { timeout: 15000 }).toBe(2); // the bot answers
+});
+
+test('D3 marks from storage with inherited names ("constructor", "toString") are ignored', async ({ open }) => {
+  const rec = gameRecord({ fen: PFEN, startFen: PFEN, moves: ['g1h1'], level: 1, resigned: null, practice: { id: 'pA', mistakeSan: 'Bc4', cleared: 1, marks: { 1: 'constructor', 2: 'toString' }, outcome: null } });
+  const page = await open({ game: rec, list: [entry('pA', { moves: ['g1h1'], cleared: 1 })], toy: { flat: true } });
+  expect((await rstate(page)).practice.marks).toEqual({});
+  await expect(page.locator('#moves .ply').first()).toHaveText('Kh1');
+});
+
+test('G2 a mistake check that never answers is given up after a while: the bot replies', async ({ open }) => {
+  const page = await open(practiceOpen());
+  await page.evaluate(() => { window.schachpfad.review.setCheckTimeout(1500); window.__an.hold(); });
+  await mv(page, 'g1h1');
+  await expect.poll(async () => (await rstate(page)).practice.check).toBe('running');
+  await expect.poll(async () => (await gstate(page)).history.length, { timeout: 15000 }).toBe(2);
+  await expect(page.locator('#mistake-card')).toBeHidden();
+});

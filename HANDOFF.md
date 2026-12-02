@@ -10,10 +10,10 @@ Each milestone is accepted only when every criterion in `specs/` passes.
 |---|---|
 | M1 Core board (rules, tap/drag, layouts) | ✅ Accepted and published |
 | M2 Bot games (Stockfish, levels 1–10) | ✅ Accepted by QA. Engine now bundled for GitHub Pages (see Hosting); live check on the phone pending |
-| M3 Puzzles | Not started (spec still to be written) |
+| M3 Puzzles | ✅ Built, QA-checked, reviewed (2 Dec 2026), on PR #1. Waiting for Yosia's phone test |
 | M4 Review loop · M5 AI coach + voice · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
 
-Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md` and `specs/M2-bot-games.md`.
+Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md`, `specs/M2-bot-games.md`, `specs/M3-puzzles.md`.
 
 **Live version:** a private claude.ai artifact, "Schachpfad"
 (https://claude.ai/artifact/KpfqFSXNu1RXDQYbEC2H12). It runs the earlier CDN-only build; the engine did not
@@ -30,6 +30,19 @@ start there on Yosia's phone. That build is superseded by the hosting move below
   when WebAssembly is blocked; blob workers (tiers B/C) for hosts whose worker CSP is stricter than the page's.
   The "Engine details" panel + "Copy details" show every attempt if anything falls back or fails.
 - Not yet verified on the real GitHub Pages site / Yosia's phone (Pages not set up by the builder; nothing pushed).
+
+## M3 Puzzles (2 Dec 2026)
+- Plan: `docs/superpowers/plans/2026-12-02-m3-puzzles.md`. Decisions with Yosia: 3,095 bundled Lichess puzzles
+  (`app/puzzles/puzzles.json`, 412 KB, CC0, rebuilt by `tools/build-puzzles.mjs`), Glicko-1 rating from 800/RD 350,
+  wrong move = fail (retry unrated), two-step hint = rated as fail, rated stream + 12-theme filter,
+  progress stays per device (sync to decide before M7).
+- Code: `puzzles.js` (no DOM: rating, selection, PuzzleRun), `puzzle-ui.js` (puzzle screen), Play/Puzzles tabs in
+  `app.js` with `#play` / `#puzzles` routes. The top bar is two rows on phones (100 px).
+- Tests: `tests/specs/m3-{data,core,ui}.spec.mjs`; QA `qa/m3.qa.mjs`. QA found 1 minor defect (fixed + regression test).
+- Open for Yosia: the first few puzzles move the rating by 100–350 points (RD 350 start, as specified). Fine for
+  fast placement, but it may feel harsh; could start at RD 200 instead.
+- Deploying: GitHub Pages serves the `gh-pages` branch root (= contents of `app/`). After merging, copy `app/` to
+  `gh-pages` to publish.
 
 ## Fixed on 2 Dec 2026 (were open issues #2/#3)
 - Start-up can no longer hang: tier C's fetch is bounded by the attempt limit and the 20 s budget (AbortController).
@@ -77,6 +90,11 @@ To try the app by hand: `node tests/serve.mjs`, then open http://localhost:4173 
 - **Progress:** must sync between phone and laptop. On claude.ai that would use the artifact `db` capability.
   On GitHub Pages you need another plan, for example export/import or a small backend; ask him.
 
-## QA follow-up (Dec 2026)
-- `qa/liveness-proof.qa.mjs` asserts output gaps < 5 s. That was the proof of the old bug, and with the heartbeat design it is expected to fail. Rewrite it to assert *heartbeat* gaps and `crashes == 0`.
-- `qa/liveness.qa.mjs` x6 and x16 (12/32 busy workers on 2 cores) exceed the test's 400 s timeout. x6 passes with 0 crashes given 1700 s; x16 was not verified. Raise the timeouts or drop x16 as unrealistic.
+## QA follow-up (done 2 Dec 2026)
+- `qa/liveness-proof.qa.mjs` now asserts heartbeat gaps (max measured ≈ 1.0 s) and `crashes == 0`.
+- `qa/liveness.qa.mjs`: x16 dropped; x6 has a 2400 s budget (passes in ~12 min, 0 crashes).
+
+## Test environment note
+In the cloud container the installed Playwright (1.65.1) expects chromium build 1255 while 1243 is installed:
+run tests with `PLAYWRIGHT_BROWSERS_PATH` pointing at a folder that symlinks `chromium-1255` and
+`chromium_headless_shell-1255` to the `/opt/pw-browsers/*-1243` folders (don't `playwright install`).

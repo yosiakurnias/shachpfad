@@ -90,14 +90,14 @@ function engineReport() {
   L.push('Attempts:');
   d.attempts.forEach((a, i) => {
     const extra = a.wasmType !== undefined ? ` [worker: typeof WebAssembly=${a.wasmType}, wasm probe=${a.probe}]` : ' [worker never reported]';
-    L.push(` ${i + 1}. tier ${a.tier} · ${a.worker} worker · ${a.path} · ${a.ok ? 'OK' : 'FAILED'} (${a.ms} ms)${a.error ? `: ${a.error}` : ''}${extra}`);
+    L.push(` ${i + 1}. tier ${a.tier} · ${a.worker} worker · ${a.path} (${a.source}) · ${a.ok ? 'OK' : 'FAILED'} (${a.ms} ms)${a.error ? `: ${a.error}` : ''}${extra}`);
   });
   const csp = [...pageCsp, ...d.cspViolations];
   L.push(`CSP violations: ${csp.length ? '' : 'none seen'}`);
   csp.forEach((v) => L.push(` - ${v.where}: blocked ${v.blockedURI || '?'} · violated ${v.violatedDirective || '?'} · effective ${v.effectiveDirective || '?'}`));
   if (d.crashes) L.push(`Crashes since start: ${d.crashes} (last: ${d.lastCrash})`);
   L.push(`Page: typeof WebAssembly=${typeof WebAssembly}, origin=${self.origin}, secureContext=${self.isSecureContext}, crossOriginIsolated=${self.crossOriginIsolated}, localStorage=${storageState()}`);
-  L.push(`Engine files: ${engine.wasmUrl} | ${engine.asmUrl}; worker script ${engine.workerUrl}`);
+  L.push(`Engine files: local ${engine._files('local').wasm} | CDN fallback ${engine.wasmUrl}, ${engine.asmUrl}; worker script ${engine.workerUrl}`);
   L.push(`User agent: ${navigator.userAgent}`);
   return L.join('\n');
 }
@@ -129,7 +129,7 @@ $('engine-copy').addEventListener('click', async () => {
 
 const engineReady = engine.init().then((info) => {
   engineState = 'ready';
-  const path = info.mode === 'wasm' ? 'WASM (CDN)' : 'JS (CDN)';
+  const path = engine.source || (info.mode === 'wasm' ? 'WASM' : 'JS'); // e.g. "WASM (local)", "JS (CDN)"
   ui.engineInfo.textContent = `Engine: Stockfish 19 lite · ${path}`;
   ui.engineInfo.dataset.mode = info.mode;
   if (info.note) ui.engineInfo.title = info.note;

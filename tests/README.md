@@ -23,11 +23,16 @@ The strength checks (M2 L3/T3) are a separate, slower script (about 9 minutes):
 
 It prints the results and exits non-zero if a criterion fails.
 
-The engine's big files (`stockfish-19-lite-single.wasm`, `stockfish-19-asm.js`) load from
-`https://unpkg.com/stockfish@19.0.1/bin/` at runtime. The tests never hit the network for them: `routeCdn()` in
-`specs/helpers.mjs` serves the identical files from `tests/node_modules/stockfish` (devDependency pinned to
-19.0.1), so run `npm install` first. Tests that block the CDN (`.wasm` only, everything, or a CSP with
-`connect-src 'self'`) check the JS fallback and the "engine unavailable" path.
+The engine files are bundled in `app/vendor/stockfish/` and load from there first ("WASM (local)").
+`https://unpkg.com/stockfish@19.0.1/bin/` is only a fallback. The tests never hit the network for it:
+`routeCdn()` in `specs/helpers.mjs` serves the identical files from `tests/node_modules/stockfish`
+(devDependency pinned to 19.0.1), so run `npm install` first. `blockLocalEngine()` makes the bundled files
+return 404, to test the CDN fallback, the JS fallback (CDN `.wasm` blocked, CSP `connect-src 'self'`) and the
+"engine unavailable" path.
+
+The config also starts a second server, `node serve.mjs 4174 --base /shachpfad/`: plain static files under a
+subpath, like GitHub Pages (`specs/pages.spec.mjs` checks the bot starts on the local WASM with no requests to
+other hosts, and that the CDN takes over when the local `.wasm` is missing).
 
 Engine paths can be forced in the browser with `index.html#engine-wasm` or `index.html#engine-asm`.
 
@@ -51,6 +56,9 @@ Useful variants: `npx playwright test --project=phone`, `npx playwright test -g 
 - `specs/m2-host.spec.mjs` — engine boot tiers under strict CSPs: own .js files served with
   `script-src 'self'; connect-src 'self'` + host page CSP (tier A fails fast, tier B blob worker runs asm.js),
   tier C (blob from fetched text), sandboxed opaque-origin page, everything blocked, "Engine details" + Copy.
+- `specs/m2-hotfix.spec.mjs` — start-up cannot hang on a stalled tier-C fetch, WASM given up only after two
+  crashes in a row, liveness check during searches, diagnostics name the path tried (never "auto").
+- `specs/pages.spec.mjs` — GitHub-Pages-like static hosting under `/shachpfad/` (see above).
 - `specs/helpers.mjs` — fixture that fails any test with console errors, page errors, failed requests or dialogs.
 - `shots/` — screenshots written by the T2 tests: `{desktop,phone}-{light,dark}.png` (+ `-promotion`, `-checkmate`),
   `{desktop,phone}-landscape-{light,dark}.png` (740×360), `*-{light,dark}-marks.png`, `*-check-selected.png`,

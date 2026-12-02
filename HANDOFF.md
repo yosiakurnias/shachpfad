@@ -9,49 +9,35 @@ Each milestone is accepted only when every criterion in `specs/` passes.
 | Milestone | Status |
 |---|---|
 | M1 Core board (rules, tap/drag, layouts) | ✅ Accepted and published |
-| M2 Bot games (Stockfish, levels 1–10) | ✅ Accepted by QA. ⚠️ **On the live host the engine did not start** (see below) |
+| M2 Bot games (Stockfish, levels 1–10) | ✅ Accepted by QA. Engine now bundled for GitHub Pages (see Hosting); live check on the phone pending |
 | M3 Puzzles | Not started (spec still to be written) |
 | M4 Review loop · M5 AI coach + voice · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
 
 Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md` and `specs/M2-bot-games.md`.
 
 **Live version:** a private claude.ai artifact, "Schachpfad"
-(https://claude.ai/artifact/KpfqFSXNu1RXDQYbEC2H12). `app/` is exactly what is published there.
+(https://claude.ai/artifact/KpfqFSXNu1RXDQYbEC2H12). It runs the earlier CDN-only build; the engine did not
+start there on Yosia's phone. That build is superseded by the hosting move below.
 
-## Open issue #1: the engine is unavailable on the live host
-- On the claude.ai artifact host, Yosia's phone showed "Engine: unavailable". The cause is most likely
-  the host's security rules (CSP and sandbox): no `wasm-unsafe-eval`, no `connect-src` to the CDN, and
-  possibly own-file workers that get a stricter CSP.
-- Because of that, Stockfish's big files (`.wasm` 1.8 MB, `asm.js` 3.1 MB) are not vendored. They load
-  from `https://unpkg.com/stockfish@19.0.1/bin/`. jsDelivr refuses this package because it is over its 150 MB limit.
-- `engine.js` tries three ways to start the worker:
-  - A: own-file worker
-  - B: blob worker that imports `engine-worker.js`
-  - C: blob worker built from the fetched text
-- If every way fails, the "Engine details" panel in the app shows the reason, and "Copy details" copies the full report.
-- A hotfix with these start-up tiers and the diagnostics panel is live, but its result on the phone hasn't been reported yet.
+## Hosting: GitHub Pages (decided 2 Dec 2026)
+- `app/` is served as plain static files from our own origin (repo `yosiakurnias/shachpfad`, expected URL
+  `https://yosiakurnias.github.io/shachpfad/`). No artifact CSP and no sandbox; no special headers needed
+  (single-threaded engine: no COOP/COEP).
+- Stockfish is **bundled** in `app/vendor/stockfish/` (lite `.wasm` 1.8 MB, `asm.js` 3.1 MB, loader JS; byte-identical
+  to npm `stockfish@19.0.1`, sha256 in `app/CREDITS.md`). The engine loads these LOCAL files first: status line
+  "Engine: Stockfish 19 lite · WASM (local)". App size ≈ 5.3 MB.
+- Fallbacks, all kept and tested: unpkg CDN (same version) when the local files fail → "(CDN)"; the JS build
+  when WebAssembly is blocked; blob workers (tiers B/C) for hosts whose worker CSP is stricter than the page's.
+  The "Engine details" panel + "Copy details" show every attempt if anything falls back or fails.
+- Not yet verified on the real GitHub Pages site / Yosia's phone (Pages not set up by the builder; nothing pushed).
 
-**Recommended fix if you continue in Claude Code: host on GitHub Pages instead.** There you control the files and headers:
-- Vendor `stockfish-19-lite-single.wasm` next to the glue JS (copy it from the npm package `stockfish@19.0.1/bin/`).
-- Then the bot needs no CDN and no blob tricks, and works offline after the first load.
-- Keep the tier logic only as a fallback, or simplify it.
-- The engine is single-threaded, so it needs no COOP/COEP headers.
-
-## Open issue #2: four minor defects from QA (not fixed yet)
-1. **Start-up can hang forever.** In `engine.js` `_makeWorker('blob-inline')`, the `fetch` of
-   `engine-worker.js` has no timeout and runs outside the per-attempt timer and the 20 s budget.
-   Fix it with an AbortController. QA repro: `qa/hang.qa.mjs`.
-2. **Two crashes switch the session to the slow JS build for good.** `crashes` is never reset, and
-   `crashes >= 2` forces asm. Count only consecutive WASM crashes, or reset after a successful search.
-3. **A silent worker death leaves "thinking" for about 9.5 s at level 10.** Add a liveness check: if no
-   `info` line arrives within about 2 s of `go`, treat it as a crash.
-4. **Diagnostics show the path as "auto"** when an attempt fails before the worker reports. Show the
-   intended path instead.
-
-## Open issue #3: one flaky test
-`tests/specs/m2-regressions.spec.mjs` "QA1 engine watchdog" kills the worker 30 ms after `bestMove` at
-level 3. The search often finishes in under 30 ms, so nothing crashes and the test fails. Use a longer
-search, for example level 10 or `analyse` with `movetime: 2000`.
+## Fixed on 2 Dec 2026 (were open issues #2/#3)
+- Start-up can no longer hang: tier C's fetch is bounded by the attempt limit and the 20 s budget (AbortController).
+- WASM is only abandoned after two crashes **in a row**; a completed search resets the streak.
+- Liveness check: during a search, 2.5 s without any engine output (5 s for analysis longer than 2 s) counts as a
+  crash → restart and retry (was up to ~9.5 s of "thinking").
+- Diagnostics name the path and source each attempt tried (`wasm (local)`, `asm (cdn)`, …), never "auto".
+- The flaky "QA1 engine watchdog" test now kills a 1.6 s level-10 search mid-way.
 
 ## Project layout
 ```
@@ -59,7 +45,7 @@ app/            the web app (vanilla ES modules, no build step)
   index.html, styles.css, app.js (UI wiring), board.js (board, no rules),
   game.js (chess.js wrapper), engine.js + engine-worker.js (Stockfish), levels.js (10 bot levels),
   fen.js (strict position checks), storage.js (safe localStorage),
-  vendor/chess.js (1.4.0), vendor/stockfish/ (lite glue JS + GPL), pieces/cburnett/*.svg, CREDITS.md
+  vendor/chess.js (1.4.0), vendor/stockfish/ (lite .js + .wasm, asm.js, GPL), pieces/cburnett/*.svg, CREDITS.md
 specs/          PROJECT.md + milestone acceptance criteria
 tests/          builder's Playwright suite (desktop 1280×800 + phone 360×740 touch), strength.mjs
 qa/             independent QA suite (separate on purpose; the builder never edits it)
@@ -68,13 +54,14 @@ qa/             independent QA suite (separate on purpose; the builder never edi
 ## Running the tests
 ```
 cd tests && npm install && npx playwright install chromium
-npx playwright test            # about 4–5 min; 168 pass, 3 skipped by design, 1 flaky (see above)
+npx playwright test            # about 5 min; all pass, 3 skipped by design
 node strength.mjs              # about 9 min; checks that the levels are in the right order
 cd ../qa && ln -sf ../tests/node_modules node_modules   # QA reuses the tests/ install
-../tests/node_modules/.bin/playwright test -c playwright.config.mjs   # qa/hang.qa.mjs fails until defect 1 is fixed
+../tests/node_modules/.bin/playwright test -c playwright.config.mjs   # QA suite (all pass, incl. hang.qa.mjs)
 ```
 The tests never use the real network: CDN requests are routed to `tests/node_modules/stockfish/bin/`.
-To try the app by hand: `node tests/serve.mjs`, then open http://localhost:4173 (the bot needs internet for unpkg).
+To try the app by hand: `node tests/serve.mjs`, then open http://localhost:4173 (works offline: the engine is bundled).
+`node tests/serve.mjs 4174 --base /shachpfad/` mimics GitHub Pages under a subpath.
 
 ## Decisions already made with Yosia (don't re-ask)
 - **Platform:** one web app for phone and laptop, touch first, English UI. Name: **Schachpfad**.

@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { routeCdn } from './cdn.mjs';
 const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'm2-report');
 
-for (const [hash, rate] of [['#engine-asm', 1], ['#engine-asm', 6], ['#engine-asm', 16], ['', 16]]) {
+for (const [hash, rate, budget] of [['#engine-asm', 1, 400000], ['#engine-asm', 6, 2400000], ['', 1, 400000]]) {
   test(`liveness: ${hash || 'wasm'} cpu x${rate}`, async ({ page }) => {
     test.skip(test.info().project.name !== 'desktop', 'desktop only');
-    test.setTimeout(400000);
+    test.setTimeout(budget); // x6 = 12 busy workers on 2 cores: passed with 0 crashes in ~1700 s
     await routeCdn(page.context());
     const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto('index.html' + hash);

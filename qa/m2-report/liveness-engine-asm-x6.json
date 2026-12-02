@@ -2,43 +2,43 @@
  "moves": [
   {
    "lv": 1,
-   "ms": 996,
-   "m": "Ke2"
+   "ms": 1972,
+   "m": "h4"
   },
   {
    "lv": 3,
-   "ms": 876,
-   "m": "d4"
+   "ms": 1140,
+   "m": "Nc3"
   },
   {
    "lv": 6,
-   "ms": 1108,
-   "m": "Qe2"
+   "ms": 1692,
+   "m": "O-O"
   },
   {
    "lv": 8,
-   "ms": 1376,
+   "ms": 1358,
    "m": "d6"
   },
   {
    "lv": 9,
-   "ms": 1626,
-   "m": "d3"
+   "ms": 1687,
+   "m": "Nc3"
   },
   {
    "lv": 10,
-   "ms": 1706,
+   "ms": 1692,
+   "m": "c5"
+  },
+  {
+   "lv": 10,
+   "ms": 1812,
    "m": "Rc1"
   },
   {
    "lv": 10,
-   "ms": 1733,
-   "m": "a3"
-  },
-  {
-   "lv": 10,
-   "ms": 1686,
-   "m": "a3"
+   "ms": 1915,
+   "m": "Rc1"
   }
  ],
  "analyse": [
@@ -47,28 +47,28 @@
     "depth": 18,
     "multipv": 3
    },
-   "ms": 33943,
-   "res": "no answer from the engine: silent for 5.0 s during a search"
+   "ms": 253902,
+   "res": "3 lines, depth 18"
   },
   {
    "opts": {
     "movetime": 8000,
     "multipv": 3
    },
-   "ms": 14759,
-   "res": "3 lines, depth 11"
+   "ms": 8162,
+   "res": "3 lines, depth 13"
   },
   {
    "opts": {
     "depth": 22
    },
-   "ms": 28740,
-   "res": "no answer from the engine: silent for 5.0 s during a search"
+   "ms": 425955,
+   "res": "1 lines, depth 22"
   }
  ],
- "nps": "no worker",
- "crashes": 4,
- "lastCrash": "no answer from the engine: silent for 5.0 s during a search",
- "restarts": 2,
+ "nps": 3467,
+ "crashes": 0,
+ "lastCrash": "",
+ "restarts": 0,
  "mode": "asm"
 }

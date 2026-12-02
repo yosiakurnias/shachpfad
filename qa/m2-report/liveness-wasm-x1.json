@@ -1,0 +1,74 @@
+{
+ "moves": [
+  {
+   "lv": 1,
+   "ms": 18,
+   "m": "Kd2"
+  },
+  {
+   "lv": 3,
+   "ms": 186,
+   "m": "d3"
+  },
+  {
+   "lv": 6,
+   "ms": 13,
+   "m": "Bd5"
+  },
+  {
+   "lv": 8,
+   "ms": 767,
+   "m": "d6"
+  },
+  {
+   "lv": 9,
+   "ms": 1406,
+   "m": "d3"
+  },
+  {
+   "lv": 10,
+   "ms": 1611,
+   "m": "a3"
+  },
+  {
+   "lv": 10,
+   "ms": 1602,
+   "m": "a3"
+  },
+  {
+   "lv": 10,
+   "ms": 1602,
+   "m": "a3"
+  }
+ ],
+ "analyse": [
+  {
+   "opts": {
+    "depth": 18,
+    "multipv": 3
+   },
+   "ms": 2842,
+   "res": "3 lines, depth 18"
+  },
+  {
+   "opts": {
+    "movetime": 8000,
+    "multipv": 3
+   },
+   "ms": 8002,
+   "res": "3 lines, depth 20"
+  },
+  {
+   "opts": {
+    "depth": 22
+   },
+   "ms": 3110,
+   "res": "1 lines, depth 22"
+  }
+ ],
+ "nps": 430215,
+ "crashes": 0,
+ "lastCrash": "",
+ "restarts": 0,
+ "mode": "wasm"
+}

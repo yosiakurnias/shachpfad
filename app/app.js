@@ -7,6 +7,8 @@ import { levelInfo, levelLabel } from './levels.js';
 import * as store from './storage.js';
 import { checkFen } from './fen.js';
 import { createPuzzleUI } from './puzzle-ui.js';
+import { createReviewUI } from './review-ui.js';
+import { LABEL_SYMBOL } from './review.js';
 
 const $ = (id) => document.getElementById(id);
 const pieceUrl = (color, type) => `pieces/cburnett/${color}${type.toUpperCase()}.svg`;
@@ -54,6 +56,9 @@ let promoResolve = null;
 let animateNext = false;
 let restoring = false;
 let batching = false; // several game changes that should render (and animate) once
+let botGame = false; // the game on the board was started against the bot (stays true if the bot later fails)
+let gameDate = ''; // local date the game started (YYYY-MM-DD), for saved practices
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ---------- mode (Play / Puzzles) ----------
 const routeOf = (hash) => (hash === '#puzzles' ? 'puzzles' : 'play'); // #play, #engine-asm, #engine-wasm, anything else = play
@@ -143,6 +148,7 @@ const engineReady = engine.init().then((info) => {
   refreshSetupEngine();
   renderEngineDetails();
   if (bootRetrying && session.mode === 'bot') sync(game.state());
+  rv.refresh();
   maybeBotMove();
   return true;
 }).catch((err) => {
@@ -159,6 +165,7 @@ const engineReady = engine.init().then((info) => {
   }
   refreshSetupEngine();
   renderEngineDetails();
+  rv.refresh();
   return false;
 });
 
@@ -192,6 +199,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function maybeBotMove() {
   const st = game.state();
   if (appMode !== 'play') return; // the bot only moves while the Play board is showing
+  if (rv.botBlocked()) return; // practice: the user's last move is still being checked
   if (session.mode !== 'bot' || st.result || st.turn === session.userColor || thinking) return;
   if (engineState !== 'ready') return; // called again once the engine is ready
   const token = ++botToken;
@@ -250,8 +258,31 @@ $('promo-cancel').addEventListener('click', () => closePromotion(null));
 // ---------- user moves ----------
 const puzzleUI = createPuzzleUI({ board, askPromotion, closePromotion: () => closePromotion(null) });
 
+const rv = createReviewUI({
+  board,
+  game,
+  engine,
+  engineReady,
+  askPromotion,
+  closePromotion: () => closePromotion(null),
+  session: () => session,
+  engineState: () => engineState,
+  isBotGame: () => botGame,
+  isPlay: () => appMode === 'play',
+  gameDate: () => gameDate || localDate(),
+  resultDismissed: () => resultDismissed,
+  render: () => sync(game.state()),
+  maybeBotMove: () => maybeBotMove(),
+  takeBack: (n) => takeBackPlies(n),
+  launchPractice: (entry, st) => launchPractice(entry, st),
+  leaveToSetup: () => { startGame({ mode: 'human' }); openSetup(); },
+  openSetup: () => openSetup(),
+  onScreen: () => applyMode(),
+});
+
 board.onMove(async ({ from, to }) => {
   if (appMode === 'puzzles') return puzzleUI.onMove({ from, to });
+  if (rv.ownsBoard()) return rv.onMove({ from, to }); // review / fix-the-mistake screens
   if (!game.isLegal(from, to)) return false;
   if (session.mode === 'bot' && (game.turn() !== session.userColor || thinking)) return false;
   let promotion;
@@ -278,6 +309,8 @@ function renderMoves(history) {
       if (j < history.length) {
         ply.textContent = history[j];
         ply.dataset.ply = String(j + 1);
+        const mk = rv.mark(j + 1); // practice: inaccuracies / played-on mistakes
+        if (mk) { ply.textContent += LABEL_SYMBOL[mk]; ply.classList.add(`lbl-${mk}`); }
         if (j === history.length - 1) ply.classList.add('current');
       }
       row.appendChild(ply);
@@ -306,13 +339,15 @@ function describeResult(result) {
   }[result.reason];
   if (result.winner) {
     const youWon = result.winner === session.userColor;
+    const pr = rv.describePractice(result, vs);
+    if (pr) return { ...result, ...pr };
     return { ...result, title: youWon ? 'You won!' : 'The bot won', detail: `${reasonText} · ${vs}`, outcome: youWon ? 'win' : 'loss' };
   }
   return { ...result, detail: `${result.detail} · ${vs}`, outcome: 'draw' };
 }
 
 function renderResult(result) {
-  if (!result) { ui.result.hidden = true; resultDismissed = false; return; }
+  if (!result) { ui.result.hidden = true; resultDismissed = false; rv.decorateResult(null); return; }
   const r = describeResult(result);
   $('result-score').textContent = r.score;
   $('result-title').textContent = r.title;
@@ -320,10 +355,12 @@ function renderResult(result) {
   ui.result.dataset.reason = r.reason;
   ui.result.dataset.outcome = r.outcome || '';
   ui.result.hidden = resultDismissed;
+  rv.decorateResult(result, resultDismissed);
 }
 
 function renderOpponent() {
-  const label = session.mode === 'bot' ? `vs ${levelLabel(session.level)}` : 'Two players';
+  const pl = rv.practiceLabel();
+  const label = pl ? `${pl.name} — ${pl.meta}` : session.mode === 'bot' ? `vs ${levelLabel(session.level)}` : 'Two players';
   if (ui.opponent.dataset.label === label) return;
   ui.opponent.dataset.label = label; // full text, e.g. "vs 3 · Man-at-Arms ~800"
   ui.opponent.setAttribute('aria-label', label);
@@ -331,10 +368,10 @@ function renderOpponent() {
     const l = levelInfo(session.level);
     const name = document.createElement('span');
     name.className = 'opp-name';
-    name.textContent = `vs ${l.name}`;
+    name.textContent = pl ? pl.name : `vs ${l.name}`;
     const meta = document.createElement('span');
     meta.className = 'opp-meta';
-    meta.textContent = `Level ${l.level} · ${l.rating}`;
+    meta.textContent = pl ? pl.meta : `Level ${l.level} · ${l.rating}`;
     ui.opponent.replaceChildren(name, meta);
   } else {
     ui.opponent.textContent = label;
@@ -352,10 +389,12 @@ function canUndo(state) {
 function sync(state) {
   const animate = animateNext;
   animateNext = false;
-  if (appMode === 'play') { // while puzzles are showing the shared board belongs to them
+  const pr = rv.afterSync(state); // practice: status line + hint marks
+  if (appMode === 'play' && !rv.ownsBoard()) { // while puzzles / the review screens are showing the shared board is theirs
     board.setPosition(state.fen, { animate });
     board.setDests(game.dests());
-    board.setHighlights({ lastMove: state.lastMove || [], check: state.checkSquare });
+    board.setHighlights({ lastMove: state.lastMove || [], check: state.checkSquare, squares: pr.extras.squares });
+    board.setArrows(pr.extras.arrows);
     let interactive;
     if (state.result) interactive = 'none';
     else if (session.mode === 'bot') interactive = state.turn === session.userColor && !thinking ? (state.turn === 'w' ? 'white' : 'black') : 'none';
@@ -384,6 +423,10 @@ function sync(state) {
     ui.statusText.textContent = `${side} to move`;
     ui.status.dataset.state = 'play';
   }
+  if (pr.status && !state.result) {
+    ui.statusText.textContent = pr.status.text;
+    ui.status.dataset.state = pr.status.state;
+  }
   renderOpponent();
   ui.opponent.dataset.mode = session.mode;
   ui.undo.disabled = !canUndo(state);
@@ -396,6 +439,7 @@ function sync(state) {
 game.onChange((state) => {
   if (batching) return;
   sync(state);
+  rv.afterGameChange(state);
   maybeBotMove();
 });
 
@@ -416,6 +460,8 @@ function saveGame() {
     moves: game.uciHistory(),
     resigned: game.resigned,
     orientation: appMode === 'play' ? board.getOrientation() : playOrientation,
+    date: gameDate,
+    practice: rv.saveState(),
   });
 }
 
@@ -430,11 +476,22 @@ function restoreGame() {
     level: Number.isFinite(Number(s.level)) && s.level !== null && s.level !== '' ? levelInfo(s.level).level : prefs.level,
   };
   setPlayOrientation(s.orientation === 'black' ? 'black' : 'white');
+  botGame = session.mode === 'bot';
+  gameDate = typeof s.date === 'string' ? s.date : localDate();
   const ok = game.loadHistory(s.startFen, s.moves, s.resigned);
   restoring = false;
-  if (!ok) { session = { mode: 'human', userColor: 'w', level: prefs.level }; setPlayOrientation('white'); game.reset(); return false; }
+  if (!ok) { session = { mode: 'human', userColor: 'w', level: prefs.level }; botGame = false; setPlayOrientation('white'); game.reset(); return false; }
   resultDismissed = false;
+  const pr = s.practice;
+  if (session.mode === 'bot' && pr && typeof pr === 'object' && typeof pr.id === 'string' && pr.id) {
+    // a practice game: the saved game holds the moves, the practice record the mistake check state
+    rv.attachPractice({
+      id: pr.id, startFen: s.startFen, level: session.level, color: session.userColor, sourceGameDate: gameDate,
+      mistakeSan: typeof pr.mistakeSan === 'string' ? pr.mistakeSan : '', moves: s.moves, status: 'unfinished',
+    }, { cleared: pr.cleared, marks: pr.marks, outcome: pr.outcome });
+  }
   sync(game.state());
+  rv.afterGameChange(game.state());
   return true;
 }
 
@@ -453,13 +510,43 @@ function startGame({ mode = 'human', color = 'w', level = 2, fen = null } = {}) 
   hideEngineNotice();
   botPaused = null;
   cancelBot();
+  rv.beforeNewGame();
   const userColor = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (color === 'b' ? 'b' : 'w');
   session = { mode: mode === 'bot' && engineState !== 'failed' ? 'bot' : 'human', userColor, level: levelInfo(level).level };
   resultDismissed = false;
+  botGame = session.mode === 'bot';
+  gameDate = localDate();
   setPlayOrientation(session.mode === 'bot' && userColor === 'b' ? 'black' : 'white');
   if (session.mode === 'bot') engine.newGame({ tag: 'bot' }).catch(() => {});
   if (fen) game.load(fen); else game.reset();
   return { ok: true, ...session };
+}
+
+/** M4: a practice game from `entry.startFen` (+ moves already played) against the entry's bot level. */
+function launchPractice(entry, st = {}) {
+  closeOverlays();
+  hideEngineNotice();
+  botPaused = null;
+  cancelBot();
+  rv.beforeNewGame();
+  session = { mode: 'bot', userColor: entry.color, level: levelInfo(entry.level).level };
+  botGame = true;
+  gameDate = entry.sourceGameDate || localDate();
+  resultDismissed = false;
+  setPlayOrientation(entry.color === 'b' ? 'black' : 'white');
+  engine.newGame({ tag: 'bot' }).catch(() => {});
+  rv.attachPractice(entry, st); // before the position loads, so the first bot move already respects the check
+  if (!game.loadHistory(entry.startFen, entry.moves)) { rv.beforeNewGame(); game.reset(); }
+}
+
+/** M4: take back the last `n` plies without letting the bot answer. */
+function takeBackPlies(n) {
+  cancelBot();
+  batching = true;
+  try { for (let i = 0; i < n; i++) game.undo(); } finally { batching = false; }
+  animateNext = true;
+  sync(game.state());
+  rv.afterGameChange(game.state());
 }
 
 // ---------- setup sheet (G1) ----------
@@ -528,13 +615,11 @@ function undo() {
   closeOverlays();
   const st = game.state();
   if (!canUndo(st)) return;
+  rv.invalidateChecks(); // a running mistake check / hint is void
   if (session.mode === 'bot') {
     cancelBot();
     const plies = st.turn !== session.userColor ? 1 : 2;
-    batching = true;
-    try { for (let i = 0; i < plies; i++) game.undo(); } finally { batching = false; }
-    animateNext = true;
-    sync(game.state());
+    takeBackPlies(plies);
   } else {
     animateNext = true;
     game.undo();
@@ -570,7 +655,7 @@ $('confirm-yes').addEventListener('click', () => {
   cancelBot();
   game.resign(session.mode === 'bot' ? session.userColor : game.turn());
 });
-$('result-close').addEventListener('click', () => { resultDismissed = true; ui.result.hidden = true; });
+$('result-close').addEventListener('click', () => { resultDismissed = true; ui.result.hidden = true; rv.refresh(); });
 
 // ---------- switching modes (U1, U2) ----------
 function setMode(next) {
@@ -579,6 +664,7 @@ function setMode(next) {
     // leave Play: nothing of the game is changed, only the bot's search is cancelled
     playOrientation = board.getOrientation();
     cancelBot();
+    rv.leave();
     closePromotion(null);
     ui.confirm.hidden = true;
     appMode = 'puzzles';
@@ -593,6 +679,7 @@ function setMode(next) {
     board.setArrows([]);
     animateNext = false;
     sync(game.state());
+    rv.enter();
     maybeBotMove(); // the bot answers if it was its turn
   }
 }
@@ -600,7 +687,8 @@ function setMode(next) {
 function applyMode() {
   const puzzles = appMode === 'puzzles';
   document.body.dataset.mode = appMode;
-  $('play-panel').hidden = puzzles;
+  $('play-panel').hidden = puzzles || rv.ownsPanel();
+  $('rv-panel').hidden = puzzles || !rv.ownsPanel();
   $('puzzle-panel').hidden = !puzzles;
   $('opponent').hidden = puzzles;
   const play = $('mode-play');
@@ -642,10 +730,12 @@ window.schachpfad = {
   get thinking() { return thinking; },
   get mode() { return appMode; },
   puzzles: puzzleUI.hook,
+  review: rv.hook,
   get engineState() { return engineState; },
   loadFen(fen) {
     if (!checkFen(fen).ok) return false;
     closeOverlays(); cancelBot(); resultDismissed = false;
+    rv.beforeNewGame();
     return game.load(fen);
   },
   startGame,

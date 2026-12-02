@@ -656,3 +656,136 @@ body[data-mode="puzzles"] #setup { display: none !important; } /* play-mode over
   background-image: linear-gradient(rgba(40, 170, 80, .5), rgba(40, 170, 80, .5));
   box-shadow: inset 0 0 0 max(3px, calc(var(--sq) * .06)) #0b4d22;
 }
+
+/* ---------- M4: review loop ---------- */
+:root {
+  --lbl-inaccuracy: #7a4f00;
+  --lbl-mistake: #a34400;
+  --lbl-blunder: #a3150d;
+  --graph-dark: #4a463d;
+  --graph-light: #f6f1e4;
+}
+:root[data-theme="dark"] {
+  --lbl-inaccuracy: #f0c36a;
+  --lbl-mistake: #ffb066;
+  --lbl-blunder: #ff8a80;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --lbl-inaccuracy: #f0c36a;
+    --lbl-mistake: #ffb066;
+    --lbl-blunder: #ff8a80;
+  }
+}
+.lbl-inaccuracy { color: var(--lbl-inaccuracy); }
+.lbl-mistake { color: var(--lbl-mistake); }
+.lbl-blunder { color: var(--lbl-blunder); }
+.ply.lbl-inaccuracy, .ply.lbl-mistake, .ply.lbl-blunder { font-weight: 700; }
+
+/* the result card is hidden while the review screens are open */
+body[data-rv="analysing"] #result,
+body[data-rv="review"] #result,
+body[data-rv="fix"] #result,
+body[data-mode="puzzles"] #practice-sheet { display: none !important; }
+.review-note { max-width: 30ch; }
+.card-actions .btn { white-space: normal; line-height: 1.2; }
+
+/* review panel */
+.rv-panel { gap: 8px; }
+.rv-statusbox { align-items: center; }
+.rv-status { flex: 1 1 auto; min-width: 0; font-size: .95rem; line-height: 1.3; overflow-wrap: anywhere; }
+.rv-back { flex: none; padding: 0 12px; font-size: .9rem; }
+.rv-sec { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.rv-review { flex: 1 1 auto; }
+.rv-bar { height: 14px; border-radius: 7px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
+.rv-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+.rv-progress { margin: 0; font-weight: 600; }
+.rv-nav { display: grid; grid-template-columns: 52px 52px minmax(0, 1fr); gap: 6px; }
+.rv-nav .rv-main { font-size: clamp(.8rem, 3.8vw, 1rem); }
+.rv-ok { margin: 0; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent-soft); font-weight: 700; }
+.rv-counts { margin: 0; font-size: .85rem; font-weight: 600; color: var(--text-muted); }
+.rv-graph {
+  display: block;
+  width: 100%;
+  height: 56px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rv-graph .g-bg { fill: var(--graph-dark); }
+.rv-graph .g-area { fill: var(--graph-light); }
+.rv-graph .g-mid { stroke: #8a8472; stroke-width: 1; stroke-dasharray: 3 3; }
+.rv-graph .g-line { stroke: #2b2418; stroke-width: 1.5; }
+.rv-graph .g-cur { stroke: #1e6fd0; stroke-width: 2; }
+.rv-graph .g-dot { stroke: #fff; stroke-width: 1; }
+.rv-graph .g-dot.lbl-inaccuracy { fill: #c98a00; }
+.rv-graph .g-dot.lbl-mistake { fill: #e0610a; }
+.rv-graph .g-dot.lbl-blunder { fill: #d11a10; }
+.rv-moves {
+  overflow-y: auto;
+  min-height: 140px; /* phone portrait: the page scrolls a little; the controls above stay on screen */
+  max-height: 220px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.rv-row { display: grid; grid-template-columns: 2.6rem 1fr 1fr; align-items: center; padding: 0 6px; }
+.rv-row:nth-child(even) { background: var(--surface-2); }
+.rv-ply {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.rv-ply.bot { color: var(--text-muted); }
+.rv-ply.lbl-inaccuracy, .rv-ply.lbl-mistake, .rv-ply.lbl-blunder { font-weight: 700; }
+.rv-ply.current { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; }
+.rv-ply.current:not(.lbl-inaccuracy):not(.lbl-mistake):not(.lbl-blunder) { color: var(--text); font-weight: 700; }
+.rv-ply:focus-visible { outline: 3px solid var(--accent); outline-offset: -2px; }
+.rv-fix-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px; }
+.rv-fix-actions .btn { white-space: normal; line-height: 1.15; }
+
+/* practice */
+.practice-bar { display: flex; flex-direction: column; gap: 6px; }
+.practice-label { margin: 0; font-size: .85rem; font-weight: 600; color: var(--text-muted); line-height: 1.25; }
+.practice-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.mistake-card {
+  display: flex; flex-direction: column; gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid var(--danger);
+  background: var(--surface);
+}
+.mc-title { margin: 0; font-size: 1.05rem; color: var(--danger); }
+.mc-detail { margin: 0; font-size: .9rem; color: var(--text); }
+.mc-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+body[data-card="1"] .moves-box,
+body[data-card="1"] #practice-bar,
+body[data-card="1"] #status { display: none; } /* the card replaces them while it is up */
+.mistake-card { order: -1; }
+.panel-extra { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 6px; }
+.panel-extra[hidden] { display: none; }
+.panel-extra .btn { font-size: clamp(.78rem, 3.6vw, .95rem); }
+
+/* unfinished practice sheet */
+.pr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pr-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; min-height: 44px; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+.pr-text { display: flex; flex-direction: column; min-width: 0; }
+.pr-text span { font-size: .8rem; color: var(--text-muted); overflow-wrap: anywhere; }
+.pr-row .btn { padding: 0 10px; }
+.sheet-actions.one { grid-template-columns: 1fr; }
+
+@media (orientation: landscape) and (max-height: 560px), (min-width: 800px) {
+  .rv-panel { overflow-y: auto; }
+  .rv-moves { flex: 1 1 auto; max-height: none; }
+}

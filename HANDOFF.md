@@ -10,10 +10,11 @@ Each milestone is accepted only when every criterion in `specs/` passes.
 |---|---|
 | M1 Core board (rules, tap/drag, layouts) | ✅ Accepted and published |
 | M2 Bot games (Stockfish, levels 1–10) | ✅ Accepted by QA. Engine now bundled for GitHub Pages (see Hosting); live check on the phone pending |
-| M3 Puzzles | ✅ Built, QA-checked, reviewed (2 Dec 2026), on PR #1. Waiting for Yosia's phone test |
-| M4 Review loop · M5 AI coach + voice · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
+| M3 Puzzles | ✅ Accepted (Yosia tried it on his phone: "feels good"), merged (PR #1), live on GitHub Pages |
+| M4 Review loop | ✅ Built, QA-checked, reviewed (2 Dec 2026), on PR #2. Not yet on GitHub Pages; waiting for Yosia's phone test |
+| M5 AI coach + voice · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
 
-Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md`, `specs/M2-bot-games.md`, `specs/M3-puzzles.md`.
+Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md`, `specs/M2-bot-games.md`, `specs/M3-puzzles.md`, `specs/M4-review-loop.md`.
 
 **Live version:** a private claude.ai artifact, "Schachpfad"
 (https://claude.ai/artifact/KpfqFSXNu1RXDQYbEC2H12). It runs the earlier CDN-only build; the engine did not
@@ -30,6 +31,19 @@ start there on Yosia's phone. That build is superseded by the hosting move below
   when WebAssembly is blocked; blob workers (tiers B/C) for hosts whose worker CSP is stricter than the page's.
   The "Engine details" panel + "Copy details" show every attempt if anything falls back or fails.
 - Not yet verified on the real GitHub Pages site / Yosia's phone (Pages not set up by the builder; nothing pushed).
+
+## M4 Review loop (2 Dec 2026)
+- Plan: `docs/superpowers/plans/2026-12-02-m4-review-loop.md`. Decisions with Yosia: Lichess-style win-chance labels
+  (?! ≥10, ? ≥20, ?? ≥30 points lost), rewind to the first mistake or blunder, hints = what your move allowed → piece →
+  move, new mistakes in practice pause with Take back / Play on, same bot level, quit keeps the practice unfinished,
+  quick analysis (0.3 s per position).
+- Code: `review.js` (no DOM: winPct, labels, analyseGame, practice storage), `review-ui.js` (review screen, fix step,
+  practice game gate). Storage: `schachpfad.practice.v1` (≤ 5 unfinished), `schachpfad.practice.cleared.v1`,
+  `schachpfad.analysis.v1` (3 cached analyses). Test hooks: `window.schachpfad.review.setAnalyser/setCheckTimeout/state`.
+- A mistake check that never answers is given up after 10 s (the bot then replies).
+- QA (`qa/m4.qa.mjs`) found 3 defects (1 major: no Review button after "View board"); all fixed with regression tests.
+- Known limits: a move that stalemates is not checked in practice; on a 360×740 phone the review move list starts at
+  the fold (page scrolls).
 
 ## M3 Puzzles (2 Dec 2026)
 - Plan: `docs/superpowers/plans/2026-12-02-m3-puzzles.md`. Decisions with Yosia: 3,095 bundled Lichess puzzles

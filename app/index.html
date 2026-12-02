@@ -51,8 +51,12 @@
             <p class="result-score" id="result-score"></p>
             <h2 class="card-title" id="result-title"></h2>
             <p class="result-detail" id="result-detail"></p>
+            <p class="result-detail review-note" id="review-note" role="status" hidden></p>
             <div class="card-actions">
+              <button type="button" class="btn btn-primary" id="result-retry" hidden>Try again from the mistake</button>
               <button type="button" class="btn btn-primary" id="result-new">New game</button>
+              <button type="button" class="btn" id="btn-review" hidden>Review game</button>
+              <button type="button" class="btn" id="result-quit" hidden>Quit</button>
               <button type="button" class="btn" id="result-close">View board</button>
             </div>
           </div>
@@ -72,6 +76,21 @@
         <button type="button" class="btn" id="btn-flip" aria-label="Flip board">Flip</button>
         <button type="button" class="btn" id="btn-resign">Resign</button>
       </div>
+      <div class="practice-bar" id="practice-bar" hidden>
+        <p class="practice-label" id="practice-label"></p>
+        <div class="practice-actions" id="practice-actions">
+          <button type="button" class="btn" id="rv-hint">Hint</button>
+          <button type="button" class="btn" id="rv-quit">Quit practice</button>
+        </div>
+      </div>
+      <div class="mistake-card" id="mistake-card" role="group" aria-labelledby="mc-title" hidden>
+        <h2 class="mc-title" id="mc-title"></h2>
+        <p class="mc-detail" id="mc-detail"></p>
+        <div class="mc-actions">
+          <button type="button" class="btn btn-primary" id="mc-takeback">Take back</button>
+          <button type="button" class="btn" id="mc-playon">Play on</button>
+        </div>
+      </div>
       <div class="notice" id="engine-msg" role="status" hidden>
         <span id="engine-msg-text"></span>
         <button type="button" class="btn" id="engine-retry" hidden>Try the bot again</button>
@@ -79,6 +98,10 @@
       <div class="moves-box">
         <h2 class="moves-title">Moves</h2>
         <div class="moves" id="moves" aria-live="off"></div>
+      </div>
+      <div class="panel-extra" id="panel-extra">
+        <button type="button" class="btn" id="btn-review-panel" hidden>Review game</button>
+        <button type="button" class="btn" id="btn-practice-list" hidden>Unfinished practice (0)</button>
       </div>
       <p class="about" id="engine-info">Engine: loading…</p>
       <details class="engine-details" id="engine-details" hidden>
@@ -89,6 +112,37 @@
           <span class="engine-copy-status" id="engine-copy-status" role="status"></span>
         </div>
       </details>
+    </aside>
+
+    <aside class="panel rv-panel" id="rv-panel" aria-label="Game review" hidden>
+      <div class="status rv-statusbox" id="rv-statusbox">
+        <span class="turn-dot" id="rv-dot" aria-hidden="true"></span>
+        <span class="rv-status" id="rv-status" role="status" aria-live="polite"></span>
+        <button type="button" class="btn rv-back" id="rv-back" hidden>Back</button>
+      </div>
+      <div class="rv-sec" id="rv-analysing" hidden>
+        <div class="rv-bar" id="rv-bar" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="rv-bar-fill"></i></div>
+        <p class="rv-progress" id="rv-progress" aria-live="polite"></p>
+        <button type="button" class="btn" id="rv-cancel">Cancel</button>
+      </div>
+      <div class="rv-sec rv-review" id="rv-review" hidden>
+        <div class="rv-nav">
+          <button type="button" class="btn rv-step" id="rv-prev" aria-label="Previous move">&#9664;</button>
+          <button type="button" class="btn rv-step" id="rv-next" aria-label="Next move">&#9654;</button>
+          <button type="button" class="btn btn-primary rv-main" id="rv-fix">Fix my first mistake</button>
+          <button type="button" class="btn btn-primary rv-main" id="rv-new" hidden>New game</button>
+        </div>
+        <p class="rv-ok" id="rv-ok" hidden>No big mistakes — well played!</p>
+        <p class="rv-counts" id="rv-counts"></p>
+        <svg class="rv-graph" id="rv-graph" role="img" aria-label="Win chance graph" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
+        <div class="rv-moves" id="rv-moves" aria-label="Moves"></div>
+      </div>
+      <div class="rv-sec" id="rv-fixsec" hidden>
+        <div class="rv-fix-actions" id="rv-fix-actions">
+          <button type="button" class="btn" id="rv-return" hidden>Back to my move</button>
+          <button type="button" class="btn btn-primary" id="rv-start" hidden>Start now</button>
+        </div>
+      </div>
     </aside>
 
     <aside class="panel puzzle-panel" id="puzzle-panel" aria-label="Puzzle panel" hidden>
@@ -164,6 +218,17 @@
         <button type="submit" class="btn btn-primary" id="setup-start">Start game</button>
       </div>
     </form>
+  </div>
+
+  <div class="sheet-backdrop" id="practice-sheet" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="practice-title">
+      <h2 class="sheet-title" id="practice-title">Unfinished practice</h2>
+      <ul class="pr-list" id="practice-list"></ul>
+      <p class="result-detail" id="practice-empty" hidden>Nothing unfinished.</p>
+      <div class="sheet-actions one">
+        <button type="button" class="btn" id="practice-close">Close</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="app.js"></script>

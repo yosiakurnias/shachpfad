@@ -1,17 +1,20 @@
 {
  "loaded": true,
- "ms": 773,
+ "ms": 683,
  "state": "ready",
- "label": "Engine: Stockfish 19 lite · WASM (CDN)",
+ "label": "Engine: Stockfish 19 lite · WASM (local)",
  "detailsShown": true,
  "attempts": [
-  "A/auto FAIL 23ms - could not create own worker: Failed to construct 'Worker': Script at 'http://127.0.0.1:419",
-  "B/wasm OK 369ms "
+  "A/wasm FAIL 13ms - could not create own worker: Failed to construct 'Worker': Script at 'http://127.0.0.1:419",
+  "A/wasm FAIL 0ms - could not create own worker: Failed to construct 'Worker': Script at 'http://127.0.0.1:419",
+  "A/asm FAIL 0ms - could not create own worker: Failed to construct 'Worker': Script at 'http://127.0.0.1:419",
+  "A/asm FAIL 0ms - could not create own worker: Failed to construct 'Worker': Script at 'http://127.0.0.1:419",
+  "B/wasm OK 373ms "
  ],
  "kind": "blob-import",
  "mode": "wasm",
  "csp": 0,
- "move": "e6 in 55 ms",
+ "move": "c6 in 69 ms",
  "msg": null,
  "errors": [],
  "foreign": []

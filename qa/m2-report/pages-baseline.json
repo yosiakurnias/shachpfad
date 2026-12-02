@@ -1,0 +1,39 @@
+{
+ "foreign": [],
+ "bad": [],
+ "errors": [],
+ "readyMs": 396,
+ "label": "Engine: Stockfish 19 lite · WASM (local)",
+ "diag": [
+  "A/wasm/local OK 297ms "
+ ],
+ "pieces": 32,
+ "css": "rgb(246, 241, 231)",
+ "own": [
+  "",
+  "styles.css",
+  "app.js",
+  "board.js",
+  "game.js",
+  "engine.js",
+  "levels.js",
+  "storage.js",
+  "fen.js",
+  "vendor/chess.js",
+  "engine-worker.js",
+  "pieces/cburnett/bR.svg",
+  "pieces/cburnett/bN.svg",
+  "pieces/cburnett/bB.svg",
+  "pieces/cburnett/bQ.svg",
+  "pieces/cburnett/bK.svg",
+  "pieces/cburnett/bP.svg",
+  "pieces/cburnett/wP.svg",
+  "pieces/cburnett/wR.svg",
+  "pieces/cburnett/wN.svg",
+  "pieces/cburnett/wB.svg",
+  "pieces/cburnett/wQ.svg",
+  "pieces/cburnett/wK.svg",
+  "vendor/stockfish/stockfish-19-lite-single.js",
+  "vendor/stockfish/stockfish-19-lite-single.wasm"
+ ]
+}

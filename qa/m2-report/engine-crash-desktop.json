@@ -1,19 +1,20 @@
 {
  "crash": {
   "r": "rejected: Program terminated with exit(1)",
-  "ms": 312,
+  "ms": 241,
   "d": {
    "mode": "wasm",
-   "source": "WASM (CDN)",
+   "source": "WASM (local)",
    "kind": "own",
    "attempts": [
     {
      "tier": "A",
      "worker": "own-file",
      "path": "wasm",
+     "source": "local",
      "ok": true,
      "error": "",
-     "ms": 372,
+     "ms": 322,
      "wasmType": "object",
      "probe": "ok"
     },
@@ -21,9 +22,10 @@
      "tier": "A",
      "worker": "own-file",
      "path": "wasm",
+     "source": "local",
      "ok": true,
      "error": "",
-     "ms": 305,
+     "ms": 232,
      "wasmType": "object",
      "probe": "ok"
     }
@@ -38,6 +40,7 @@
    },
    "cspViolations": [],
    "crashes": 2,
+   "wasmCrashStreak": 2,
    "lastCrash": "Program terminated with exit(1)"
   }
  },
@@ -45,7 +48,7 @@
   "e4",
   "e6"
  ],
- "silentDeathRecoverMs": 9523,
+ "silentDeathRecoverMs": 4403,
  "st": {
   "h": [
    "d4",
@@ -56,17 +59,18 @@
   "msg": null,
   "movable": 16,
   "d": {
-   "mode": "asm",
-   "source": "JS (CDN)",
+   "mode": "wasm",
+   "source": "WASM (local)",
    "kind": "own",
    "attempts": [
     {
      "tier": "A",
      "worker": "own-file",
      "path": "wasm",
+     "source": "local",
      "ok": true,
      "error": "",
-     "ms": 372,
+     "ms": 322,
      "wasmType": "object",
      "probe": "ok"
     },
@@ -74,9 +78,10 @@
      "tier": "A",
      "worker": "own-file",
      "path": "wasm",
+     "source": "local",
      "ok": true,
      "error": "",
-     "ms": 305,
+     "ms": 232,
      "wasmType": "object",
      "probe": "ok"
     },
@@ -84,19 +89,21 @@
      "tier": "A",
      "worker": "own-file",
      "path": "asm",
+     "source": "local",
      "ok": true,
      "error": "",
-     "ms": 1561,
+     "ms": 1571,
      "wasmType": "object",
      "probe": "ok"
     },
     {
      "tier": "A",
      "worker": "own-file",
-     "path": "asm",
+     "path": "wasm",
+     "source": "local",
      "ok": true,
      "error": "",
-     "ms": 1482,
+     "ms": 190,
      "wasmType": "object",
      "probe": "ok"
     }
@@ -111,7 +118,8 @@
    },
    "cspViolations": [],
    "crashes": 3,
-   "lastCrash": "no answer from the engine within 7 s"
+   "wasmCrashStreak": 0,
+   "lastCrash": "no answer from the engine: silent for 2.5 s during a search"
   }
  }
 }

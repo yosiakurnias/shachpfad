@@ -3,9 +3,9 @@
   "F": "r2qkb1r/pp2nppp/3p4/2pNN1B1/2BnP3/3P4/PPP2PPP/R2bK2R w KQkq - 1 1",
   "analysedMate": 2,
   "played": [
-   "Nf6+ (65ms)",
+   "Nf6+ (149ms)",
    "gxf6",
-   "Bxf7# (90ms)"
+   "Bxf7# (11ms)"
   ],
   "mate": true,
   "plies": 3
@@ -14,7 +14,7 @@
   "F": "6k1/8/6K1/8/8/8/8/1R5R w - - 0 1",
   "analysedMate": 1,
   "played": [
-   "Rb8# (42ms)"
+   "Rb8# (10ms)"
   ],
   "mate": true,
   "plies": 1
@@ -23,9 +23,9 @@
   "F": "7k/8/8/8/8/8/R7/1R4K1 w - - 0 1",
   "analysedMate": 2,
   "played": [
-   "Ra7 (57ms)",
+   "Ra7 (33ms)",
    "Kg8",
-   "Rb8# (21ms)"
+   "Rb8# (15ms)"
   ],
   "mate": true,
   "plies": 3

@@ -1,0 +1,35 @@
+{
+ "foreign": [
+  "https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm",
+  "https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-asm.js",
+  "https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm",
+  "https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-asm.js",
+  "https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm",
+  "https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-asm.js"
+ ],
+ "bad": [
+  "404 http://127.0.0.1:4198/shachpfad/vendor/stockfish/stockfish-19-lite-single.wasm",
+  "404 http://127.0.0.1:4198/shachpfad/vendor/stockfish/stockfish-19-asm.js",
+  "404 http://127.0.0.1:4198/shachpfad/vendor/stockfish/stockfish-19-lite-single.wasm",
+  "404 http://127.0.0.1:4198/shachpfad/vendor/stockfish/stockfish-19-asm.js",
+  "404 http://127.0.0.1:4198/shachpfad/vendor/stockfish/stockfish-19-lite-single.wasm",
+  "404 http://127.0.0.1:4198/shachpfad/vendor/stockfish/stockfish-19-asm.js"
+ ],
+ "errors": [],
+ "readyMs": 589,
+ "label": "Engine: unavailable",
+ "diag": [
+  "A/wasm/local FAIL 83ms HTTP 404: Not Found",
+  "A/wasm/cdn FAIL 23ms Failed to fetch",
+  "A/asm/local FAIL 42ms Could not load asm.js build (http://127.0.0.1:4198/shachpfad/vendor/st",
+  "A/asm/cdn FAIL 43ms Could not load asm.js build (https://unpkg.com/stockfish@19.0.1/bin/st",
+  "B/wasm/local FAIL 29ms HTTP 404: Not Found",
+  "B/wasm/cdn FAIL 26ms Failed to fetch",
+  "B/asm/local FAIL 46ms Could not load asm.js build (http://127.0.0.1:4198/shachpfad/vendor/st",
+  "B/asm/cdn FAIL 50ms Could not load asm.js build (https://unpkg.com/stockfish@19.0.1/bin/st",
+  "C/wasm/local FAIL 29ms HTTP 404: Not Found",
+  "C/wasm/cdn FAIL 26ms Failed to fetch",
+  "C/asm/local FAIL 47ms Could not load asm.js build (http://127.0.0.1:4198/shachpfad/vendor/st",
+  "C/asm/cdn FAIL 53ms Could not load asm.js build (https://unpkg.com/stockfish@19.0.1/bin/st"
+ ]
+}

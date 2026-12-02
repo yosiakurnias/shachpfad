@@ -1,17 +1,16 @@
 {
  "loaded": true,
- "ms": 9360,
+ "ms": 508,
  "state": "ready",
- "label": "Engine: Stockfish 19 lite · JS (CDN)",
- "detailsShown": true,
+ "label": "Engine: Stockfish 19 lite · WASM (local)",
+ "detailsShown": false,
  "attempts": [
-  "A/wasm FAIL 8027ms - no answer within 8 s",
-  "A/asm OK 1201ms "
+  "A/wasm OK 349ms "
  ],
  "kind": "own",
- "mode": "asm",
+ "mode": "wasm",
  "csp": 0,
- "move": "e6 in 446 ms",
+ "move": "c5 in 65 ms",
  "msg": null,
  "errors": [],
  "foreign": []

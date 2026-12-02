@@ -1,0 +1,74 @@
+{
+ "moves": [
+  {
+   "lv": 1,
+   "ms": 74,
+   "m": "b3"
+  },
+  {
+   "lv": 3,
+   "ms": 722,
+   "m": "d4"
+  },
+  {
+   "lv": 6,
+   "ms": 217,
+   "m": "d3"
+  },
+  {
+   "lv": 8,
+   "ms": 1208,
+   "m": "f5"
+  },
+  {
+   "lv": 9,
+   "ms": 1408,
+   "m": "d3"
+  },
+  {
+   "lv": 10,
+   "ms": 1616,
+   "m": "Be2"
+  },
+  {
+   "lv": 10,
+   "ms": 1605,
+   "m": "Be2"
+  },
+  {
+   "lv": 10,
+   "ms": 1610,
+   "m": "a3"
+  }
+ ],
+ "analyse": [
+  {
+   "opts": {
+    "depth": 18,
+    "multipv": 3
+   },
+   "ms": 31395,
+   "res": "no answer from the engine: silent for 5.0 s during a search"
+  },
+  {
+   "opts": {
+    "movetime": 8000,
+    "multipv": 3
+   },
+   "ms": 8793,
+   "res": "3 lines, depth 16"
+  },
+  {
+   "opts": {
+    "depth": 22
+   },
+   "ms": 35224,
+   "res": "no answer from the engine: silent for 5.0 s during a search"
+  }
+ ],
+ "nps": "no worker",
+ "crashes": 4,
+ "lastCrash": "no answer from the engine: silent for 5.0 s during a search",
+ "restarts": 2,
+ "mode": "asm"
+}

@@ -1,0 +1,15 @@
+{
+ "foreign": [
+  "https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm"
+ ],
+ "bad": [
+  "404 http://127.0.0.1:4198/shachpfad/vendor/stockfish/stockfish-19-lite-single.wasm"
+ ],
+ "errors": [],
+ "readyMs": 371,
+ "label": "Engine: Stockfish 19 lite · WASM (CDN)",
+ "diag": [
+  "A/wasm/local FAIL 83ms HTTP 404: Not Found",
+  "A/wasm/cdn OK 194ms "
+ ]
+}

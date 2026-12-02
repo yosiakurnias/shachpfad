@@ -1,18 +1,24 @@
 {
  "loaded": true,
- "ms": 1774,
+ "ms": 676,
  "state": "ready",
- "label": "Engine: Stockfish 19 lite · JS (CDN)",
+ "label": "Engine: Stockfish 19 lite · WASM (local)",
  "detailsShown": true,
  "attempts": [
-  "A/auto FAIL 147ms - worker script failed to load or threw",
-  "B/auto FAIL 128ms - Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The scrip",
-  "C/asm OK 1329ms "
+  "A/wasm FAIL 83ms - worker script failed to load or threw",
+  "A/wasm FAIL 43ms - worker script failed to load or threw",
+  "A/asm FAIL 24ms - worker script failed to load or threw",
+  "A/asm FAIL 15ms - worker script failed to load or threw",
+  "B/wasm FAIL 56ms - Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The scrip",
+  "B/wasm FAIL 17ms - Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The scrip",
+  "B/asm FAIL 24ms - Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The scrip",
+  "B/asm FAIL 43ms - Uncaught NetworkError: Failed to execute 'importScripts' on 'WorkerGlobalScope': The scrip",
+  "C/wasm OK 277ms "
  ],
  "kind": "blob-inline",
- "mode": "asm",
+ "mode": "wasm",
  "csp": 0,
- "move": "Nc6 in 429 ms",
+ "move": "e5 in 69 ms",
  "msg": null,
  "errors": [],
  "foreign": []

@@ -3,7 +3,7 @@
   {
    "level": 1,
    "color": "w",
-   "plies": 54,
+   "plies": 70,
    "res": "checkmate",
    "replay": "ok",
    "stuck": false
@@ -11,7 +11,7 @@
   {
    "level": 10,
    "color": "b",
-   "plies": 13,
+   "plies": 23,
    "res": "checkmate",
    "replay": "ok",
    "stuck": false
@@ -19,12 +19,12 @@
   {
    "level": 3,
    "color": "b",
-   "plies": 39,
+   "plies": 59,
    "res": "checkmate",
    "replay": "ok",
    "stuck": false
   }
  ],
  "botIllegal": 0,
- "botMoves": 54
+ "botMoves": 77
 }

@@ -15,7 +15,7 @@
   "height": 44
  },
  "status": "Copied.",
- "clipStart": "Schachpfad engine report\nResult: WASM (CDN) via tier B (blob-import)\nAttempts:\n ",
+ "clipStart": "Schachpfad engine report\nResult: JS (local) via tier A (own)\nAttempts:\n 1. tier ",
  "selLen": 0,
  "errs": []
 }

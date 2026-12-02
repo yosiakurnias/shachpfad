@@ -1,0 +1,11 @@
+{
+ "foreign": [],
+ "bad": [],
+ "errors": [],
+ "readyMs": 1012,
+ "label": "Engine: Stockfish 19 lite · JS (local)",
+ "diag": [
+  "A/wasm/local FAIL 49ms WebAssembly blocked: WebAssembly.Module(): Compiling or instantiating ",
+  "A/asm/local OK 866ms "
+ ]
+}

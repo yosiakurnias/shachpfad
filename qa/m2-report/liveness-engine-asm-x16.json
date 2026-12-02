@@ -1,0 +1,74 @@
+{
+ "moves": [
+  {
+   "lv": 1,
+   "ms": 1677,
+   "m": "Qb1"
+  },
+  {
+   "lv": 3,
+   "ms": 1023,
+   "m": "Ng5"
+  },
+  {
+   "lv": 6,
+   "ms": 1248,
+   "m": "O-O"
+  },
+  {
+   "lv": 8,
+   "ms": 1444,
+   "m": "d6"
+  },
+  {
+   "lv": 9,
+   "ms": 1772,
+   "m": "Nc3"
+  },
+  {
+   "lv": 10,
+   "ms": 1702,
+   "m": "a3"
+  },
+  {
+   "lv": 10,
+   "ms": 1835,
+   "m": "cxd5"
+  },
+  {
+   "lv": 10,
+   "ms": 1990,
+   "m": "Rc1"
+  }
+ ],
+ "analyse": [
+  {
+   "opts": {
+    "depth": 18,
+    "multipv": 3
+   },
+   "ms": 37348,
+   "res": "Engine could not start (A/asm/local: no answer within 12 s | A/asm/cdn: no answer within 8 s)"
+  },
+  {
+   "opts": {
+    "movetime": 8000,
+    "multipv": 3
+   },
+   "ms": 20053,
+   "res": "Engine could not start (A/asm/local: no answer within 12 s | A/asm/cdn: no answer within 8 s)"
+  },
+  {
+   "opts": {
+    "depth": 22
+   },
+   "ms": 20046,
+   "res": "Engine could not start (A/asm/local: no answer within 12 s | A/asm/cdn: no answer within 8 s)"
+  }
+ ],
+ "nps": "no worker",
+ "crashes": 1,
+ "lastCrash": "no answer from the engine: silent for 5.0 s during a search",
+ "restarts": 1,
+ "mode": "asm"
+}

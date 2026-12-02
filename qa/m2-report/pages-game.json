@@ -1,0 +1,30 @@
+{
+ "g1": {
+  "reason": "checkmate",
+  "plies": 38,
+  "botIllegal": 0,
+  "botFailures": 0
+ },
+ "l10": {
+  "ms": 1623,
+  "h": [
+   "e4"
+  ]
+ },
+ "after": {
+  "h": [
+   "e4",
+   "Nc6",
+   "Nf3"
+  ],
+  "s": {
+   "mode": "bot",
+   "userColor": "b",
+   "level": 10
+  },
+  "setup": false,
+  "orient": "black"
+ },
+ "foreign": [],
+ "errors": []
+}

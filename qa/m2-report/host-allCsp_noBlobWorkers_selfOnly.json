@@ -1,19 +1,18 @@
 {
  "loaded": true,
- "ms": 585,
- "state": "failed",
- "label": "Engine: unavailable",
+ "ms": 1264,
+ "state": "ready",
+ "label": "Engine: Stockfish 19 lite · JS (local)",
  "detailsShown": true,
  "attempts": [
-  "A/asm FAIL 100ms - Could not load asm.js build (https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-asm.js): ",
-  "B/auto FAIL 6ms - worker script failed to load or threw",
-  "C/asm FAIL 80ms - worker script failed to load or threw"
+  "A/wasm FAIL 49ms - WebAssembly blocked: WebAssembly.Module(): Compiling or instantiating WebAssembly module v",
+  "A/asm OK 1108ms "
  ],
- "kind": null,
- "mode": null,
- "csp": 2,
- "move": null,
- "msg": "\n        The chess bot could not start on this device. You can still play two-player games on one screen.\n        Try the bot again\n      ",
+ "kind": "own",
+ "mode": "asm",
+ "csp": 1,
+ "move": "e6 in 454 ms",
+ "msg": null,
  "errors": [],
  "foreign": []
 }

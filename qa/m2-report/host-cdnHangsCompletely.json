@@ -1,18 +1,17 @@
 {
  "loaded": true,
- "ms": 20145,
- "state": "failed",
- "label": "Engine: unavailable",
- "detailsShown": true,
+ "ms": 476,
+ "state": "ready",
+ "label": "Engine: Stockfish 19 lite · WASM (local)",
+ "detailsShown": false,
  "attempts": [
-  "A/wasm FAIL 8019ms - no answer within 8 s",
-  "A/asm FAIL 11982ms - no answer within 12 s"
+  "A/wasm OK 355ms "
  ],
- "kind": null,
- "mode": null,
+ "kind": "own",
+ "mode": "wasm",
  "csp": 0,
- "move": null,
- "msg": "\n        The chess bot could not start on this device. You can still play two-player games on one screen.\n        Try the bot again\n      ",
+ "move": "e5 in 65 ms",
+ "msg": null,
  "errors": [],
  "foreign": []
 }

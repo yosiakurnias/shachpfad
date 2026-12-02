@@ -1,0 +1,74 @@
+{
+ "moves": [
+  {
+   "lv": 1,
+   "ms": 516,
+   "m": "Qd3"
+  },
+  {
+   "lv": 3,
+   "ms": 1024,
+   "m": "Ng5"
+  },
+  {
+   "lv": 6,
+   "ms": 828,
+   "m": "d3"
+  },
+  {
+   "lv": 8,
+   "ms": 1400,
+   "m": "d6"
+  },
+  {
+   "lv": 9,
+   "ms": 1496,
+   "m": "Qe2"
+  },
+  {
+   "lv": 10,
+   "ms": 1692,
+   "m": "a3"
+  },
+  {
+   "lv": 10,
+   "ms": 1691,
+   "m": "a3"
+  },
+  {
+   "lv": 10,
+   "ms": 1793,
+   "m": "a3"
+  }
+ ],
+ "analyse": [
+  {
+   "opts": {
+    "depth": 18,
+    "multipv": 3
+   },
+   "ms": 35108,
+   "res": "no answer from the engine: silent for 5.0 s during a search"
+  },
+  {
+   "opts": {
+    "movetime": 8000,
+    "multipv": 3
+   },
+   "ms": 20048,
+   "res": "Engine could not start (A/asm/local: no answer within 12 s | A/asm/cdn: no answer within 8 s)"
+  },
+  {
+   "opts": {
+    "depth": 22
+   },
+   "ms": 20048,
+   "res": "Engine could not start (A/asm/local: no answer within 12 s | A/asm/cdn: no answer within 8 s)"
+  }
+ ],
+ "nps": "no worker",
+ "crashes": 2,
+ "lastCrash": "no answer from the engine: silent for 5.0 s during a search",
+ "restarts": 1,
+ "mode": "wasm"
+}

@@ -1,16 +1,17 @@
 {
  "loaded": true,
- "ms": 2933,
+ "ms": 1328,
  "state": "ready",
- "label": "Engine: Stockfish 19 lite · JS (CDN)",
+ "label": "Engine: Stockfish 19 lite · JS (local)",
  "detailsShown": true,
  "attempts": [
-  "A/asm OK 2500ms "
+  "A/wasm FAIL 56ms - WebAssembly blocked: WebAssembly.Module(): Compiling or instantiating WebAssembly module v",
+  "A/asm OK 1173ms "
  ],
  "kind": "own",
  "mode": "asm",
  "csp": 1,
- "move": "Nc6 in 985 ms",
+ "move": "Nc6 in 418 ms",
  "msg": null,
  "errors": [],
  "foreign": []

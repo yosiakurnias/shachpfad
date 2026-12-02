@@ -32,3 +32,13 @@ Fallback only: if the bundled `.wasm` / `asm.js` cannot be loaded, the app fetch
 this package version ("Package size exceeded the configured limit of 150 MB"), because the npm package also ships
 two 99 MB full builds. The engine runs in a separate Web Worker (`engine-worker.js`) and talks to the app only
 via UCI text messages.
+
+## Puzzles — `puzzles/puzzles.json`
+A 3,095-puzzle subset of the [Lichess open puzzle database](https://database.lichess.org/#puzzles)
+(`https://database.lichess.org/lichess_db_puzzle.csv.zst`, 311 MB, not committed), released under
+[CC0](https://creativecommons.org/publicdomain/zero/1.0/). Downloaded 2026-12-02. Built by
+`tools/build-puzzles.mjs <csv> app/puzzles/puzzles.json` (fixed seed 20261202): Lichess rating 400–2000,
+RatingDeviation ≤ 90, Popularity ≥ 80, NbPlays ≥ 300, about 190 per 100-point band, then topped up so each
+filter theme has ≥ 60 puzzles (only trappedPiece and capturingDefender needed it). Every band had enough
+source puzzles (2.5 million candidates passed the filters). sha256 of `puzzles.json`:
+`1db4bd51892bbbe0e8929f5d9aaa57337290153507dafef585ea498a36a46986`.

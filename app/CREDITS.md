@@ -18,14 +18,17 @@ Nathan Rugg / Chess.com, with the lite NNUE net by Chris Bao (sscg13). Licence: 
 `vendor/stockfish/COPYING-GPL-3.0.txt`. Source code: https://github.com/nmrugg/stockfish.js and
 https://github.com/official-stockfish/Stockfish.
 
-Where the files come from (all from the npm package `stockfish@19.0.1`, folder `bin/`, unmodified):
-- `vendor/stockfish/stockfish-19-lite-single.js` — own file: the 28 KB loader of the single-threaded lite WASM build.
-- `stockfish-19-lite-single.wasm` (1.8 MB) — loaded at runtime from the CDN:
-  https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-lite-single.wasm
-- `stockfish-19-asm.js` (3.1 MB, pure-JS fallback when WebAssembly is blocked or the .wasm cannot be fetched) —
-  loaded at runtime from the CDN: https://unpkg.com/stockfish@19.0.1/bin/stockfish-19-asm.js
+Where the files come from (all from the npm package `stockfish@19.0.1`, folder `bin/`, unmodified; bundled
+in `vendor/stockfish/` and loaded from there first):
 
-The CDN is unpkg, not jsDelivr: jsDelivr refuses this package version ("Package size exceeded the configured
-limit of 150 MB"), because the npm package also ships two 99 MB full builds. The unpkg files are byte-identical
-to the npm package (checked with `cmp`). The engine runs in a separate Web Worker (`engine-worker.js`) and
-talks to the app only via UCI text messages.
+| File | Size | sha256 (identical to the npm tarball `stockfish-19.0.1.tgz`) |
+|---|---|---|
+| `stockfish-19-lite-single.js` (loader of the single-threaded lite WASM build) | 28 KB | `ccb130d7ff29408531c47d859a49f91d59d4f482d05a53eb1a3231a4f624c91a` |
+| `stockfish-19-lite-single.wasm` | 1.8 MB | `ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de` |
+| `stockfish-19-asm.js` (pure-JS fallback when WebAssembly is blocked) | 3.1 MB | `c07dad9a00a89f4b1dcba3971d58d8078715556eac0212368e4aab510e1e27c9` |
+
+Fallback only: if the bundled `.wasm` / `asm.js` cannot be loaded, the app fetches the same files from
+`https://unpkg.com/stockfish@19.0.1/bin/` (byte-identical, checked with `cmp`). jsDelivr is not used: it refuses
+this package version ("Package size exceeded the configured limit of 150 MB"), because the npm package also ships
+two 99 MB full builds. The engine runs in a separate Web Worker (`engine-worker.js`) and talks to the app only
+via UCI text messages.

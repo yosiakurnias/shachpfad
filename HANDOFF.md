@@ -76,3 +76,7 @@ To try the app by hand: `node tests/serve.mjs`, then open http://localhost:4173 
 - **Also wanted:** guided lessons, an openings trainer, endgame drills, his own rating plus a weak-spot tracker, and sound effects.
 - **Progress:** must sync between phone and laptop. On claude.ai that would use the artifact `db` capability.
   On GitHub Pages you need another plan, for example export/import or a small backend; ask him.
+
+## QA follow-up (Dec 2026)
+- `qa/liveness-proof.qa.mjs` asserts output gaps < 5 s. That was the proof of the old bug, and with the heartbeat design it is expected to fail. Rewrite it to assert *heartbeat* gaps and `crashes == 0`.
+- `qa/liveness.qa.mjs` x6 and x16 (12/32 busy workers on 2 cores) exceed the test's 400 s timeout. x6 passes with 0 crashes given 1700 s; x16 was not verified. Raise the timeouts or drop x16 as unrealistic.

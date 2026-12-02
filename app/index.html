@@ -10,10 +10,14 @@
 <body>
   <header class="topbar">
     <h1 class="brand"><span class="brand-mark" aria-hidden="true">&#9822;</span> Schachpfad</h1>
+    <nav class="modes" id="modes" aria-label="Mode">
+      <a class="mode-tab" id="mode-play" href="#play" aria-current="page">Play</a>
+      <a class="mode-tab" id="mode-puzzles" href="#puzzles">Puzzles</a>
+    </nav>
     <span class="opponent" id="opponent" aria-live="polite"></span>
   </header>
 
-  <main class="layout">
+  <main class="layout" id="layout">
     <section class="board-area" aria-label="Board">
       <div class="board-wrap" id="board-wrap">
         <div id="board"></div>
@@ -56,7 +60,7 @@
       </div>
     </section>
 
-    <aside class="panel" aria-label="Game panel">
+    <aside class="panel" id="play-panel" aria-label="Game panel">
       <div class="status" id="status" aria-live="polite">
         <span class="turn-dot" id="turn-dot" aria-hidden="true"></span>
         <span id="status-text">White to move</span>
@@ -85,6 +89,38 @@
           <span class="engine-copy-status" id="engine-copy-status" role="status"></span>
         </div>
       </details>
+    </aside>
+
+    <aside class="panel puzzle-panel" id="puzzle-panel" aria-label="Puzzle panel" hidden>
+      <div class="pz-top">
+        <div class="pz-rating-box">
+          <span class="pz-label">Your rating</span>
+          <span class="pz-rating-line">
+            <strong class="pz-rating" id="pz-rating">800?</strong>
+            <span class="pz-last" id="pz-last" aria-live="polite"></span>
+          </span>
+        </div>
+        <div class="pz-filter-box">
+          <label class="pz-label" for="pz-filter">Theme</label>
+          <select id="pz-filter" class="pz-select"></select>
+        </div>
+      </div>
+      <p class="pz-filter-note" id="pz-filter-note" hidden></p>
+      <div class="status" id="pz-statusbox" aria-live="polite">
+        <span class="turn-dot" id="pz-dot" aria-hidden="true"></span>
+        <span id="pz-status">Loading puzzles…</span>
+      </div>
+      <div class="notice" id="pz-error" role="alert" hidden>
+        <span>The puzzles could not be loaded. Check your connection and try again. Play mode still works.</span>
+        <button type="button" class="btn" id="pz-error-retry">Try again</button>
+      </div>
+      <div class="pz-actions" id="pz-actions">
+        <button type="button" class="btn" id="pz-hint" disabled>Hint</button>
+        <button type="button" class="btn" id="pz-solution" aria-label="Show solution" disabled>Solution</button>
+        <button type="button" class="btn" id="pz-retry" disabled>Retry</button>
+        <button type="button" class="btn btn-primary" id="pz-next" disabled>Next</button>
+      </div>
+      <p class="pz-today" id="pz-today">Today: 0 solved / 0 tried</p>
     </aside>
   </main>
 

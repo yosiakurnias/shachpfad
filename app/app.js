@@ -6,6 +6,7 @@ import { Engine } from './engine.js';
 import { levelInfo, levelLabel } from './levels.js';
 import * as store from './storage.js';
 import { checkFen } from './fen.js';
+import { createPuzzleUI } from './puzzle-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const pieceUrl = (color, type) => `pieces/cburnett/${color}${type.toUpperCase()}.svg`;
@@ -53,6 +54,12 @@ let promoResolve = null;
 let animateNext = false;
 let restoring = false;
 let batching = false; // several game changes that should render (and animate) once
+
+// ---------- mode (Play / Puzzles) ----------
+const routeOf = (hash) => (hash === '#puzzles' ? 'puzzles' : 'play'); // #play, #engine-asm, #engine-wasm, anything else = play
+let appMode = routeOf(location.hash);
+let playOrientation = 'white'; // the Play board's orientation while the board shows a puzzle
+document.body.dataset.mode = appMode;
 
 // ---------- engine ----------
 const forced = { '#engine-asm': 'asm', '#engine-wasm': 'wasm' }[location.hash] || 'auto';
@@ -184,6 +191,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function maybeBotMove() {
   const st = game.state();
+  if (appMode !== 'play') return; // the bot only moves while the Play board is showing
   if (session.mode !== 'bot' || st.result || st.turn === session.userColor || thinking) return;
   if (engineState !== 'ready') return; // called again once the engine is ready
   const token = ++botToken;
@@ -240,7 +248,10 @@ ui.promo.addEventListener('click', (e) => {
 $('promo-cancel').addEventListener('click', () => closePromotion(null));
 
 // ---------- user moves ----------
+const puzzleUI = createPuzzleUI({ board, askPromotion, closePromotion: () => closePromotion(null) });
+
 board.onMove(async ({ from, to }) => {
+  if (appMode === 'puzzles') return puzzleUI.onMove({ from, to });
   if (!game.isLegal(from, to)) return false;
   if (session.mode === 'bot' && (game.turn() !== session.userColor || thinking)) return false;
   let promotion;
@@ -341,14 +352,16 @@ function canUndo(state) {
 function sync(state) {
   const animate = animateNext;
   animateNext = false;
-  board.setPosition(state.fen, { animate });
-  board.setDests(game.dests());
-  board.setHighlights({ lastMove: state.lastMove || [], check: state.checkSquare });
-  let interactive;
-  if (state.result) interactive = 'none';
-  else if (session.mode === 'bot') interactive = state.turn === session.userColor && !thinking ? (state.turn === 'w' ? 'white' : 'black') : 'none';
-  else interactive = state.turn === 'w' ? 'white' : 'black';
-  board.setInteractive(interactive);
+  if (appMode === 'play') { // while puzzles are showing the shared board belongs to them
+    board.setPosition(state.fen, { animate });
+    board.setDests(game.dests());
+    board.setHighlights({ lastMove: state.lastMove || [], check: state.checkSquare });
+    let interactive;
+    if (state.result) interactive = 'none';
+    else if (session.mode === 'bot') interactive = state.turn === session.userColor && !thinking ? (state.turn === 'w' ? 'white' : 'black') : 'none';
+    else interactive = state.turn === 'w' ? 'white' : 'black';
+    board.setInteractive(interactive);
+  }
 
   const side = COLOR_NAME[state.turn];
   ui.turnDot.className = 'turn-dot ' + (state.turn === 'w' ? 'white' : 'black');
@@ -386,6 +399,11 @@ game.onChange((state) => {
   maybeBotMove();
 });
 
+function setPlayOrientation(o) {
+  playOrientation = o;
+  if (appMode === 'play') board.setOrientation(o);
+}
+
 // ---------- persistence (G6) ----------
 function saveGame() {
   if (restoring) return;
@@ -397,7 +415,7 @@ function saveGame() {
     startFen: game.startFen,
     moves: game.uciHistory(),
     resigned: game.resigned,
-    orientation: board.getOrientation(),
+    orientation: appMode === 'play' ? board.getOrientation() : playOrientation,
   });
 }
 
@@ -411,10 +429,10 @@ function restoreGame() {
     userColor: s.userColor === 'b' ? 'b' : 'w',
     level: Number.isFinite(Number(s.level)) && s.level !== null && s.level !== '' ? levelInfo(s.level).level : prefs.level,
   };
-  board.setOrientation(s.orientation === 'black' ? 'black' : 'white');
+  setPlayOrientation(s.orientation === 'black' ? 'black' : 'white');
   const ok = game.loadHistory(s.startFen, s.moves, s.resigned);
   restoring = false;
-  if (!ok) { session = { mode: 'human', userColor: 'w', level: prefs.level }; board.setOrientation('white'); game.reset(); return false; }
+  if (!ok) { session = { mode: 'human', userColor: 'w', level: prefs.level }; setPlayOrientation('white'); game.reset(); return false; }
   resultDismissed = false;
   sync(game.state());
   return true;
@@ -438,7 +456,7 @@ function startGame({ mode = 'human', color = 'w', level = 2, fen = null } = {}) 
   const userColor = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (color === 'b' ? 'b' : 'w');
   session = { mode: mode === 'bot' && engineState !== 'failed' ? 'bot' : 'human', userColor, level: levelInfo(level).level };
   resultDismissed = false;
-  board.setOrientation(session.mode === 'bot' && userColor === 'b' ? 'black' : 'white');
+  setPlayOrientation(session.mode === 'bot' && userColor === 'b' ? 'black' : 'white');
   if (session.mode === 'bot') engine.newGame({ tag: 'bot' }).catch(() => {});
   if (fen) game.load(fen); else game.reset();
   return { ok: true, ...session };
@@ -544,7 +562,7 @@ $('engine-retry').addEventListener('click', () => {
 });
 $('result-new').addEventListener('click', openSetup);
 $('btn-undo').addEventListener('click', undo);
-$('btn-flip').addEventListener('click', () => { board.flip(); saveGame(); });
+$('btn-flip').addEventListener('click', () => { setPlayOrientation(playOrientation === 'white' ? 'black' : 'white'); saveGame(); });
 $('btn-resign').addEventListener('click', askResign);
 $('confirm-no').addEventListener('click', () => { ui.confirm.hidden = true; });
 $('confirm-yes').addEventListener('click', () => {
@@ -554,11 +572,64 @@ $('confirm-yes').addEventListener('click', () => {
 });
 $('result-close').addEventListener('click', () => { resultDismissed = true; ui.result.hidden = true; });
 
+// ---------- switching modes (U1, U2) ----------
+function setMode(next) {
+  if (next === appMode) return;
+  if (next === 'puzzles') {
+    // leave Play: nothing of the game is changed, only the bot's search is cancelled
+    playOrientation = board.getOrientation();
+    cancelBot();
+    closePromotion(null);
+    ui.confirm.hidden = true;
+    appMode = 'puzzles';
+    applyMode();
+    puzzleUI.enter();
+  } else {
+    puzzleUI.leave();
+    appMode = 'play';
+    applyMode();
+    board.setOrientation(playOrientation);
+    board.select(null);
+    board.setArrows([]);
+    animateNext = false;
+    sync(game.state());
+    maybeBotMove(); // the bot answers if it was its turn
+  }
+}
+
+function applyMode() {
+  const puzzles = appMode === 'puzzles';
+  document.body.dataset.mode = appMode;
+  $('play-panel').hidden = puzzles;
+  $('puzzle-panel').hidden = !puzzles;
+  $('opponent').hidden = puzzles;
+  const play = $('mode-play');
+  const pz = $('mode-puzzles');
+  (puzzles ? play : pz).removeAttribute('aria-current');
+  (puzzles ? pz : play).setAttribute('aria-current', 'page');
+}
+
+// The Play tab keeps a forced-engine hash (#engine-asm / #engine-wasm) so going back keeps the same engine choice.
+if (forced !== 'auto') $('mode-play').setAttribute('href', location.hash);
+window.addEventListener('hashchange', () => setMode(routeOf(location.hash)));
+// Tabs switch at once (the hash then follows; hashchange alone would arrive a task later).
+for (const tab of [$('mode-play'), $('mode-puzzles')]) {
+  tab.addEventListener('click', (e) => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    const href = tab.getAttribute('href');
+    if (location.hash !== href) location.hash = href;
+    setMode(routeOf(href));
+  });
+}
+
 // ---------- boot ----------
 if (!restoreGame()) {
   sync(game.state());
-  openSetup(); // first visit: choose a game
+  openSetup(); // first visit: choose a game (shown once Play is on screen)
 }
+applyMode();
+if (appMode === 'puzzles') puzzleUI.enter();
 maybeBotMove();
 
 // Small hook for automated tests and later milestones (not a public API).
@@ -569,6 +640,8 @@ window.schachpfad = {
   engineReady,
   get session() { return { ...session }; },
   get thinking() { return thinking; },
+  get mode() { return appMode; },
+  puzzles: puzzleUI.hook,
   get engineState() { return engineState; },
   loadFen(fen) {
     if (!checkFen(fen).ok) return false;

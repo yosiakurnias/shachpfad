@@ -123,3 +123,8 @@ export async function newTwoPlayerGame(page) {
   await page.locator('#setup-start').click();
   await expect(page.locator('#setup')).toBeHidden();
 }
+
+/** Make the bundled big engine files (local .wasm and asm.js) return 404, as on a host without them. */
+export async function blockLocalEngine(page, which = ['stockfish-19-lite-single.wasm', 'stockfish-19-asm.js']) {
+  for (const f of which) await page.route(`**/vendor/stockfish/${f}`, (r) => r.fulfill({ status: 404, body: 'not found' }));
+}

@@ -55,17 +55,21 @@ test('QA1 engine watchdog: a worker that goes silent is restarted and the move r
   const r = await page.evaluate(async () => {
     const { engine } = window.schachpfad;
     engine.watchdogGrace = 800;
+    engine.silenceMs = 60000; // test the overall watchdog here (the liveness check has its own test)
     const t0 = performance.now();
-    const p = engine.bestMove('r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2QKB1R w KQ - 0 9', { level: 3 });
-    await new Promise((res) => setTimeout(res, 30));
+    // level 10 searches for 1.6 s, so the kill below always lands in the middle of the search
+    const p = engine.bestMove('r1bq1rk1/pp2bppp/2n1pn2/3p4/2PP4/2N2N2/PP2BPPP/R2QKB1R w KQ - 0 9', { level: 10 });
+    while (!(engine.current && engine.current.searching)) await new Promise((res) => setTimeout(res, 10));
+    await new Promise((res) => setTimeout(res, 300));
     engine.worker.terminate(); // dies without a word: only the watchdog can notice
     const m = await p;
+    engine.silenceMs = 0;
     return { m, crashes: engine.crashes, restarts: engine.restarts, ms: performance.now() - t0, last: engine.lastCrash };
   });
   expect(r.m && r.m.from).toMatch(/^[a-h][1-8]$/);
   expect(r.crashes).toBe(1);
   expect(r.restarts).toBe(1);
-  expect(r.last).toContain('no answer');
+  expect(r.last).toContain('no answer from the engine within');
   expect(r.ms).toBeLessThan(8000);
 });
 

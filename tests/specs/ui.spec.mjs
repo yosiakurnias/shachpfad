@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   test, expect, sq, play, newTwoPlayerGame, playAll, press, mouseDrag, touchDrag, isTouch, fen, pieceOn, movesText, playSan, loadFen,
-  routeCdn, CDN_PREFIX,
+  routeCdn,
 } from './helpers.mjs';
 
 const SHOTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'shots');
@@ -249,14 +249,15 @@ test('L3 pieces are SVG files and render crisp', async ({ app: page }) => {
   expect(loaded).toBe(true);
 });
 
-test('A3 no network access outside the app origin, except the pinned engine CDN files', async ({ page }) => {
+test('A3 no network access outside the app origin (engine files are bundled)', async ({ page }) => {
   await routeCdn(page);
   const foreign = [];
   page.on('request', (r) => { if (!r.url().startsWith('http://127.0.0.1:4173/')) foreign.push(r.url()); });
   await page.goto('index.html');
   await page.waitForFunction(() => !!window.schachpfad);
   await page.waitForFunction(() => window.schachpfad.engineState !== 'loading', null, { timeout: 30000 });
-  expect(foreign).toEqual([`${CDN_PREFIX}stockfish-19-lite-single.wasm`]); // asm.js only on fallback
+  expect(foreign).toEqual([]); // the unpkg CDN is only a fallback when the local files fail
+  await expect(page.locator('#engine-info')).toContainText('WASM (local)');
 });
 
 // ---------- screenshots (T2) ----------

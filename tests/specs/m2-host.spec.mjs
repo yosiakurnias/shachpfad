@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
-import { play, routeCdn } from './helpers.mjs';
+import { play, routeCdn, blockLocalEngine } from './helpers.mjs';
 
 const SHOTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'shots');
 const ORIGIN = 'http://127.0.0.1:4173';
@@ -40,9 +40,22 @@ async function withHeader(page, pattern, csp) {
 const engineSettled = (page) => page.waitForFunction(() => window.schachpfad.engineState !== 'loading', null, { timeout: 30000 });
 const diag = (page) => page.evaluate(() => window.schachpfad.engine.diagnostics());
 
-test('host simulation: strict CSP on own .js files + host page CSP -> tier A fails fast, tier B (blob) runs the JS build', async ({ open, page }) => {
+test('strict CSP on own .js files, bundled engine present: tier A runs the local JS build', async ({ open, page }) => {
+  await withHeader(page, `${ORIGIN}/**/*.js`, STRICT_FILE_CSP);
+  await open('index.html', { ignoreErrors: CSP_NOISE });
+  await engineSettled(page);
+  const d = await diag(page);
+  expect(d).toMatchObject({ mode: 'asm', kind: 'own', source: 'JS (local)' });
+  expect(d.attempts[0]).toMatchObject({ tier: 'A', path: 'wasm', source: 'local', ok: false });
+  expect(d.attempts[0].ms).toBeLessThan(3000);
+  expect(d.attempts.at(-1)).toMatchObject({ tier: 'A', path: 'asm', source: 'local', ok: true });
+  await expect(page.locator('#engine-info')).toContainText('JS (local)');
+});
+
+test('host simulation (no bundled files, like the artifact host): strict CSP on own .js files + host page CSP -> tier A fails fast, tier B (blob) runs the JS build', async ({ open, page }) => {
   await withHeader(page, `${ORIGIN}/**/*.js`, STRICT_FILE_CSP);
   await withHeader(page, `${ORIGIN}/index.html`, HOST_PAGE_CSP);
+  await blockLocalEngine(page); // after withHeader: later routes win
   const t0 = Date.now();
   await open('index.html', { ignoreErrors: CSP_NOISE });
   await engineSettled(page);
@@ -53,7 +66,7 @@ test('host simulation: strict CSP on own .js files + host page CSP -> tier A fai
   expect(d.kind).toBe('blob-import');
   expect(d.attempts[0]).toMatchObject({ tier: 'A', worker: 'own-file', ok: false });
   expect(d.attempts[0].ms).toBeLessThan(3000); // failed fast, not by a timeout
-  expect(d.attempts.at(-1)).toMatchObject({ tier: 'B', worker: 'blob-import', path: 'asm', ok: true });
+  expect(d.attempts.at(-1)).toMatchObject({ tier: 'B', worker: 'blob-import', path: 'asm', source: 'cdn', ok: true });
   expect(ms).toBeLessThan(20000);
   // the worker reported the CSP block of the CDN script in tier A
   expect(d.cspViolations.some((v) => /unpkg\.com/.test(v.blockedURI) && /script-src/.test(v.effectiveDirective))).toBe(true);
@@ -64,7 +77,7 @@ test('host simulation: strict CSP on own .js files + host page CSP -> tier A fai
   const text = await page.locator('#engine-diag').textContent();
   expect(text).toContain('tier A · own-file worker');
   expect(text).toContain('FAILED');
-  expect(text).toContain('tier B · blob-import worker · asm · OK');
+  expect(text).toContain('tier B · blob-import worker · asm (cdn) · OK');
   expect(text).toContain('typeof WebAssembly=');
   expect(text).toContain('User agent:');
   expect(text).toMatch(/effective script-src/);
@@ -87,6 +100,7 @@ test('host page CSP alone (own files without CSP headers): engine starts', async
 test('tier C: blob worker cannot importScripts own files -> blob built from fetched text runs the JS build', async ({ open, page }) => {
   // Page may only run its module files (path-specific sources); engine-worker.js is not allowed as a script,
   // but same-origin fetch is (connect-src 'self').
+  await blockLocalEngine(page);
   const scriptSrc = MODULES.map((m) => `${ORIGIN}/${m}`).join(' ');
   await withHeader(page, `${ORIGIN}/index.html`, `script-src ${scriptSrc} https://unpkg.com; connect-src 'self'; worker-src 'self' blob:`);
   await withHeader(page, `${ORIGIN}/engine-worker.js*`, STRICT_FILE_CSP);
@@ -107,6 +121,7 @@ test('everything blocked: unavailable within 20 s, details explain each tier, Co
   await page.route('https://unpkg.com/**', (r) => r.abort());
   await withHeader(page, `${ORIGIN}/**/*.js`, STRICT_FILE_CSP);
   await withHeader(page, `${ORIGIN}/index.html`, HOST_PAGE_CSP);
+  await blockLocalEngine(page); // after withHeader: later routes win
   const t0 = Date.now();
   await open('index.html', { ignoreErrors: [...CSP_NOISE, /unpkg/] });
   await engineSettled(page);

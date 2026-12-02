@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
-import { sq, play, press, drag, pieceOn, movesText, routeCdn, CDN_PREFIX } from './helpers.mjs';
+import { sq, play, press, drag, pieceOn, movesText, routeCdn, CDN_PREFIX, blockLocalEngine } from './helpers.mjs';
 
 const SHOTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'shots');
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
@@ -97,14 +97,25 @@ test('E3 auto mode picks WASM; a CSP that forbids WebAssembly falls back to the 
   expect(m.from).toMatch(/^[a-h][1-8]$/);
 });
 
-test('E3 auto mode without restrictions uses WASM', async ({ open }) => {
+test('E3 auto mode without restrictions uses the bundled (local) WASM', async ({ open }) => {
   const page = await open('index.html');
   await engineReady(page);
   await expect(page.locator('#engine-info')).toHaveAttribute('data-mode', 'wasm');
-  await expect(page.locator('#engine-info')).toContainText('WASM (CDN)');
+  await expect(page.locator('#engine-info')).toContainText('WASM (local)');
 });
 
-test('E3 CSP connect-src blocks the CDN .wasm download -> JS build from the CDN, quickly', async ({ open, page }) => {
+test('E3 CSP connect-src blocks the CDN: the local WASM is unaffected', async ({ open, page }) => {
+  await page.route('**/engine-worker.js*', async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': "script-src 'self' 'wasm-unsafe-eval' https://unpkg.com/; connect-src 'self'" } });
+  });
+  await open('index.html', { ignoreErrors: [/Content Security Policy/, /Refused to connect/, /Failed to fetch/] });
+  await engineReady(page);
+  await expect(page.locator('#engine-info')).toContainText('WASM (local)');
+});
+
+test('E3 no local files + CSP connect-src blocks the CDN .wasm download -> JS build from the CDN, quickly', async ({ open, page }) => {
+  await blockLocalEngine(page);
   // WebAssembly is allowed and CDN scripts are allowed, but fetch() to the CDN is not (connect-src 'self').
   await page.route('**/engine-worker.js*', async (route) => {
     const res = await route.fetch();
@@ -121,7 +132,8 @@ test('E3 CSP connect-src blocks the CDN .wasm download -> JS build from the CDN,
   expect(m.from).toMatch(/^[a-h][1-8]$/);
 });
 
-test('E3 CDN .wasm fetch fails -> JS build takes over, quickly', async ({ open, page }) => {
+test('E3 no local files + CDN .wasm fetch fails -> JS build from the CDN takes over, quickly', async ({ open, page }) => {
+  await blockLocalEngine(page);
   await page.route(`${CDN_PREFIX}*.wasm`, (r) => r.abort());
   const t0 = Date.now();
   await open('index.html', { ignoreErrors: [/\.wasm/, /Failed to load resource/, /Failed to fetch/] });
@@ -132,7 +144,8 @@ test('E3 CDN .wasm fetch fails -> JS build takes over, quickly', async ({ open, 
   expect(await page.evaluate(() => window.schachpfad.engineState)).toBe('ready');
 });
 
-test('E4 CDN unreachable (.wasm AND asm.js blocked): friendly message within 10 s, two-player mode works', async ({ open, page }) => {
+test('E4 local files missing AND CDN unreachable: friendly message within 10 s, two-player mode works', async ({ open, page }) => {
+  await blockLocalEngine(page);
   await page.route(`${CDN_PREFIX}**`, (r) => r.abort());
   const t0 = Date.now();
   await open('index.html', { keepSheet: true, ignoreErrors: [/stockfish/, /unpkg/, /Failed to load resource/, /Failed to fetch/] });

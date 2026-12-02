@@ -27,7 +27,7 @@
   --hl-last-fill: rgba(230, 205, 60, .5);
   --board-frame: #6e4d31;
 
-  --header-h: 52px;
+  --header-h: 100px; /* two rows on narrow screens: title + mode tabs */
   --gap: 16px;
   color-scheme: light;
 }
@@ -103,13 +103,42 @@ body {
 /* ---------- header ---------- */
 .topbar {
   height: var(--header-h);
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 52px 48px;
+  grid-template-areas: "brand opp" "modes modes";
   align-items: center;
+  column-gap: 12px;
   padding: 0 16px;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
 }
-.topbar { gap: 12px; justify-content: space-between; }
+.brand { grid-area: brand; }
+.opponent { grid-area: opp; justify-self: end; max-width: 100%; }
+.modes { grid-area: modes; display: flex; gap: 6px; }
+.mode-tab {
+  flex: 1 1 0;
+  min-height: 44px;
+  min-width: 44px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: none;
+  touch-action: manipulation;
+}
+.mode-tab:hover { background: var(--accent-soft); }
+.mode-tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mode-tab[aria-current="page"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+@media (min-width: 560px) {
+  :root { --header-h: 52px; }
+  .topbar { grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: 52px; grid-template-areas: "brand modes opp"; column-gap: 20px; }
+  .modes { justify-self: start; }
+  .mode-tab { flex: none; min-width: 96px; }
+}
 .opponent {
   min-width: 0;
   overflow: hidden;
@@ -163,7 +192,8 @@ body {
 
 /* Short landscape screens (phone held sideways): panel beside the board, everything on one screen. */
 @media (orientation: landscape) and (max-height: 560px) {
-  :root { --header-h: 40px; }
+  :root { --header-h: 48px; }
+  .topbar { grid-template-rows: 48px; }
   .brand { font-size: 1rem; }
   .layout {
     --gap: 10px;
@@ -578,3 +608,51 @@ div.notice .btn { flex: none; }
 }
 .engine-copy-row { display: flex; align-items: center; gap: 10px; padding: 0 12px 10px; flex-wrap: wrap; }
 .engine-copy-status { color: var(--text-muted); }
+
+/* ---------- M3: puzzles ---------- */
+body[data-mode="puzzles"] #result,
+body[data-mode="puzzles"] #confirm,
+body[data-mode="puzzles"] #setup { display: none !important; } /* play-mode overlays never show over puzzles */
+
+.pz-top { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 10px; align-items: end; }
+.pz-label { display: block; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 2px; }
+.pz-rating-line { display: flex; align-items: baseline; gap: 8px; min-height: 44px; flex-wrap: wrap; align-content: center; }
+.pz-rating { font-size: 1.7rem; font-weight: 800; line-height: 1.1; }
+.pz-last { font-weight: 700; font-size: .95rem; color: var(--text-muted); }
+.pz-last[data-delta^="-"] { color: var(--danger); }
+.pz-last:not([data-delta^="-"]):not([data-delta="0"]) { color: var(--accent); }
+.pz-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+}
+.pz-select:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.pz-filter-note { margin: 0; font-size: .85rem; color: var(--text-muted); }
+.pz-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; container-type: inline-size; }
+.pz-actions .btn { font-size: clamp(.78rem, 4.2cqi, 1rem); padding-left: 4px; padding-right: 4px; }
+.pz-today { margin: 0; font-size: .9rem; color: var(--text-muted); }
+#pz-statusbox { align-items: flex-start; }
+#pz-statusbox .turn-dot { margin-top: 3px; }
+#pz-statusbox[data-state="check"] { color: var(--danger); }
+#pz-statusbox[data-state="over"] { background: var(--accent-soft); border-color: var(--accent); color: var(--text); }
+#pz-statusbox[data-state="thinking"] { color: var(--text-muted); }
+
+/* board marks used by puzzles (outline colours carry the contrast, fills are decorative) */
+.cb-sq.hl-wrong {
+  background-image: linear-gradient(rgba(225, 40, 30, .5), rgba(225, 40, 30, .5));
+  box-shadow: inset 0 0 0 max(3px, calc(var(--sq) * .06)) #8c1710;
+}
+.cb-sq.hl-hint {
+  background-image: linear-gradient(rgba(40, 120, 220, .42), rgba(40, 120, 220, .42));
+  box-shadow: inset 0 0 0 max(3px, calc(var(--sq) * .06)) #0b3d73;
+}
+.cb-sq.hl-right {
+  background-image: linear-gradient(rgba(40, 170, 80, .5), rgba(40, 170, 80, .5));
+  box-shadow: inset 0 0 0 max(3px, calc(var(--sq) * .06)) #0b4d22;
+}

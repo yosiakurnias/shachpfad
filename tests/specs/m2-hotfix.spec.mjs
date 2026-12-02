@@ -60,7 +60,7 @@ test('H2 WASM is only given up after two crashes IN A ROW; crash + good search +
       engine.worker.terminate();
       return p;
     };
-    engine.silenceMs = 600; // fast liveness for the test
+    engine.silenceMs = 1500; // fast liveness for the test (600 ms was flaky under parallel load, also before the heartbeat change)
     const out = {};
     // crash -> restart -> retried search succeeds (resets the streak), twice
     await killDuringSearch(10);

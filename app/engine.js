@@ -36,13 +36,18 @@ const WORKER_URL = 'engine-worker.js';
 // these limits only catch a download that hangs. All attempts together stay within BOOT_BUDGET.
 const BOOT_TIMEOUT = { wasm: 8000, asm: 12000 };
 const BOOT_BUDGET = 20000;
+// Booting again after a crash (often on a busy CPU): more time for the JS build, separate budget.
+const RESTART_TIMEOUT = { wasm: 8000, asm: 25000 };
+const RESTART_BUDGET = 45000;
 const TIER = { own: 'A', 'blob-import': 'B', 'blob-inline': 'C' };
 const WATCHDOG_GRACE = 5000; // ms on top of movetime
-const WATCHDOG_DEPTH_ONLY = 60000; // searches without movetime
-// Liveness: a working engine prints an "info" line as each depth finishes (and "currmove" lines every
-// second once a search passes 3 s). Silence this long during a search means the worker died.
-const SILENCE_SHORT = 2500; // searches with movetime <= 2 s (all bot moves)
-const SILENCE_LONG = 5000; // longer analysis
+// Liveness. engine-worker.js posts {type:'alive'} every second, also during a search.
+//  - Short searches (movetime <= 2 s, i.e. every bot move): dead = no output AND no heartbeat for 2.5 s.
+//  - Longer or depth-only searches: dead = no heartbeat for 8 s. Output silence is NOT used there: one
+//    depth iteration on the JS build or a starved CPU can be silent for 6+ s while the worker is fine.
+//    Depth-only searches have no hard time limit (the heartbeat proves the engine is alive).
+const SILENCE_SHORT = 2500;
+const HEARTBEAT_DEAD = 8000;
 
 export class EngineCrash extends Error {
   constructor(message) { super(message); this.name = 'EngineCrash'; }
@@ -143,8 +148,15 @@ export class Engine {
     return this.ready;
   }
 
+  /** Boot limits: first start vs. restart after a crash. */
+  _bootLimits() {
+    const restart = this.crashes > 0;
+    return { budget: restart ? RESTART_BUDGET : BOOT_BUDGET, timeout: restart ? RESTART_TIMEOUT : BOOT_TIMEOUT };
+  }
+
   async _bootAll() {
     const t0 = Date.now();
+    const limits = this._bootLimits();
     const forced = this.requestedMode === 'wasm' || this.requestedMode === 'asm' ? this.requestedMode : null;
     // WASM crashed twice in a row (no successful search between): use the JS build this time.
     const avoidWasm = !forced && this.wasmCrashStreak >= 2;
@@ -161,14 +173,14 @@ export class Engine {
       let wasmBlocked = false; // this kind of worker cannot compile WebAssembly: skip its WASM attempts
       for (const [mode, source] of candidates) {
         if (mode === 'wasm' && wasmBlocked) continue;
-        const left = BOOT_BUDGET - (Date.now() - t0);
+        const left = limits.budget - (Date.now() - t0);
         if (left < 500) break;
         if (this.onStatus) this.onStatus({ attempt: this.attempts.length + 1, kind, mode, source });
         const att = { tier: TIER[kind], worker: kind === 'own' ? 'own-file' : kind, path: mode, source, ok: false, error: '', ms: 0 };
         this.attempts.push(att);
         const ts = Date.now();
         try {
-          const r = await this._boot(mode, kind, Math.min(left, this.initTimeout || BOOT_TIMEOUT[mode]), att, source);
+          const r = await this._boot(mode, kind, Math.min(left, this.initTimeout || limits.timeout[mode]), att, source);
           att.ok = true;
           att.ms = Date.now() - ts;
           this.kind = kind;
@@ -272,7 +284,9 @@ export class Engine {
         if (this.worker !== w) return; // a replaced worker
         const d = ev.data;
         if (d && typeof d === 'object') {
-          if (d.type === 'probe') {
+          if (d.type === 'alive') {
+            this.lastAlive = Date.now();
+          } else if (d.type === 'probe') {
             this.workerInfo = { kind, wasmType: d.wasmType, probe: d.probe };
             if (att) { att.wasmType = d.wasmType; att.probe = d.probe.ok ? 'ok' : d.probe.why; }
           } else if (d.type === 'csp') {
@@ -286,6 +300,7 @@ export class Engine {
           return; // download progress objects etc.
         }
         if (typeof d !== 'string') return;
+        this.lastAlive = Date.now(); // any output also proves life
         if (!settled) {
           if (!booted) return;
           if (d === 'uciok') w.postMessage('isready');
@@ -386,29 +401,42 @@ export class Engine {
   /** Waits for a line matching `done` (consuming everything before it); `onLine` sees every line. */
   /**
    * Waits for a line matching `done` (consuming everything before it); `onLine` sees every line.
-   * timeoutMs: hard limit for the whole wait. silenceMs: limit between two lines (liveness check).
-   * Either limit treats the worker as crashed.
+   * timeoutMs: hard limit for the whole wait (0 = none).
+   * live: { silenceMs } -> dead when neither output nor heartbeat for silenceMs (short searches), or
+   *       { heartbeatMs } -> dead when no heartbeat for heartbeatMs (long / depth-only searches).
+   * Any limit hit treats the worker as crashed.
    */
-  _until(done, onLine, timeoutMs, silenceMs = 0) {
+  _until(done, onLine, timeoutMs, live = null) {
     return new Promise((resolve, reject) => {
       let timer = null;
-      let quiet = null;
-      const arm = () => {
-        if (!silenceMs) return;
-        clearTimeout(quiet);
-        quiet = setTimeout(() => this._crash(`no answer from the engine: silent for ${(silenceMs / 1000).toFixed(1)} s during a search`), silenceMs);
-      };
-      const finish = () => { clearTimeout(timer); clearTimeout(quiet); this.lineHandler = null; };
+      let check = null;
+      let lastLine = Date.now();
+      const finish = () => { clearTimeout(timer); clearInterval(check); this.lineHandler = null; this._startLiveness = null; };
       this.lineHandler = (line) => {
         if (line instanceof Error) { finish(); reject(line); return; }
-        arm();
+        lastLine = Date.now();
         if (onLine) onLine(line);
         if (done(line)) { finish(); resolve(line); }
       };
       if (timeoutMs) {
         timer = setTimeout(() => this._crash(`no answer from the engine within ${Math.round(timeoutMs / 1000)} s`), timeoutMs);
       }
-      this._armSilence = arm;
+      // started by the caller right after "go"
+      this._startLiveness = () => {
+        if (!live) return;
+        const since = Date.now();
+        lastLine = since;
+        this.lastAlive = Math.max(this.lastAlive || 0, since);
+        check = setInterval(() => {
+          const now = Date.now();
+          if (live.silenceMs) {
+            const quiet = now - Math.max(lastLine, this.lastAlive || 0);
+            if (quiet > live.silenceMs) this._crash(`no answer from the engine: silent for ${(live.silenceMs / 1000).toFixed(1)} s during a search`);
+          } else if (live.heartbeatMs && now - (this.lastAlive || since) > live.heartbeatMs) {
+            this._crash(`no answer from the engine: no heartbeat for ${Math.round(live.heartbeatMs / 1000)} s`);
+          }
+        }, 250);
+      };
     });
   }
 
@@ -424,14 +452,16 @@ export class Engine {
     this._send(`setoption name Skill Level value ${skill}`);
     await this._isReady();
     const byDepth = new Map(); // depth -> Map(multipv -> info)
-    const watchdog = movetime ? movetime + this.watchdogGrace : WATCHDOG_DEPTH_ONLY;
-    const silence = this.silenceMs || (movetime && movetime <= 2000 ? SILENCE_SHORT : SILENCE_LONG);
+    const short = movetime && movetime <= 2000;
+    const watchdog = movetime ? movetime + this.watchdogGrace : 0; // depth-only: heartbeat only
+    const live = this.silenceMs ? { silenceMs: this.silenceMs }
+      : short ? { silenceMs: SILENCE_SHORT } : { heartbeatMs: this.heartbeatMs || HEARTBEAT_DEAD };
     const p = this._until((l) => l.startsWith('bestmove'), (l) => {
       const info = parseInfo(l);
       if (!info) return;
       if (!byDepth.has(info.depth)) byDepth.set(info.depth, new Map());
       byDepth.get(info.depth).set(info.multipv, info);
-    }, watchdog, silence);
+    }, watchdog, live);
     this._send(`position fen ${fen}`);
     const parts = ['go'];
     if (depth) parts.push('depth', String(depth));
@@ -439,7 +469,7 @@ export class Engine {
     if (parts.length === 1) parts.push('depth', '10');
     job.searching = true;
     this._send(parts.join(' '));
-    if (this._armSilence) this._armSilence(); // liveness: the first line must come soon after "go"
+    if (this._startLiveness) this._startLiveness(); // liveness check from "go" on
 
     let last;
     try {

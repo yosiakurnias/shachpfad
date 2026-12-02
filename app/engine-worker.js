@@ -42,6 +42,10 @@ self.addEventListener('securitypolicyviolation', function (e) {
   postMessage({ type: 'csp', where: 'worker', blockedURI: e.blockedURI, violatedDirective: e.violatedDirective, effectiveDirective: e.effectiveDirective });
 });
 
+// Heartbeat: Stockfish.js yields to the worker event loop during a search (measured by test L0: depth-20
+// multipv-3 search, max gap between pings 1.0 s on WASM and on asm.js), so a missing ping means a dead worker.
+setInterval(function () { postMessage({ type: 'alive' }); }, 1000);
+
 self.onmessage = function (e) {
   var d = e.data;
   if (!d || d.type !== 'boot') return;

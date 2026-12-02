@@ -34,8 +34,9 @@ start there on Yosia's phone. That build is superseded by the hosting move below
 ## Fixed on 2 Dec 2026 (were open issues #2/#3)
 - Start-up can no longer hang: tier C's fetch is bounded by the attempt limit and the 20 s budget (AbortController).
 - WASM is only abandoned after two crashes **in a row**; a completed search resets the streak.
-- Liveness check: during a search, 2.5 s without any engine output (5 s for analysis longer than 2 s) counts as a
-  crash → restart and retry (was up to ~9.5 s of "thinking").
+- Liveness check: the worker sends a heartbeat every 1 s (also during searches, measured on WASM and asm.js).
+  Bot moves (movetime <= 2 s): 2.5 s with neither output nor heartbeat = crash. Longer/depth-only analysis: 8 s without
+  a heartbeat = crash (output silence is not used: one asm.js depth can be silent 6 s). Counts as a crash → restart and retry (was up to ~9.5 s of "thinking").
 - Diagnostics name the path and source each attempt tried (`wasm (local)`, `asm (cdn)`, …), never "auto".
 - The flaky "QA1 engine watchdog" test now kills a 1.6 s level-10 search mid-way.
 

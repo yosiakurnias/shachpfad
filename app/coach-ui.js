@@ -14,7 +14,7 @@
 //    dropped when the pieces on the board are not the ones the answer is about.
 
 import {
-  Coach, factPacket, keyMoment, afterPlan, makeAsk, validateAnswer, DAILY_CAP, MAX_TEXT, MAX_PART,
+  Coach, fallback, factPacket, keyMoment, afterPlan, makeAsk, validateAnswer, DAILY_CAP, MAX_TEXT, MAX_PART,
 } from './coach.js';
 import * as store from './storage.js';
 import { checkFen } from './fen.js';
@@ -267,7 +267,13 @@ export function createCoachUI(ctx) {
     }
     if (dead()) { finish(); if (gen === slot.gen) slot.card.settle(); return false; }
     finish();
-    spec.done(res, packet);
+    // the card must never stay on "Thinking…": when the answer cannot be shown, say so in plain words
+    let shown = false;
+    try { shown = spec.done(res, packet) !== false; } catch (_) { shown = false; }
+    if (!shown) {
+      const text = 'The coach could not put this into words. Try again in a moment.';
+      slot.card.show(spec.kind === 'plan' ? { text, strategy: text, tactics: '', highlights: [], arrows: [], fallback: true } : { text, highlights: [], arrows: [], fallback: true }, { heading: spec.heading });
+    }
     renderCalls();
     return true;
   }
@@ -307,9 +313,16 @@ export function createCoachUI(ctx) {
       heading: 'Coach',
       why: moment ? moment.why : '',
       stale,
-      done(res, packet) {
-        const plan = cleanPlan({ ...res, why: moment ? moment.why : '', trigger: moment ? moment.trigger : '' });
-        if (!plan) return;
+      done(res0, packet) {
+        let res = res0;
+        const why = moment ? moment.why : '';
+        const trigger = moment ? moment.trigger : '';
+        let plan = cleanPlan({ ...res, why, trigger });
+        if (!plan) { // an unusable answer: the engine-only text is always short enough
+          res = { ...fallback('plan', packet, moment ? { trigger: moment.trigger } : {}) };
+          plan = cleanPlan({ ...res, why, trigger });
+        }
+        if (!plan) return false;
         const prev = afterPlan(currentPrev(), gameDesc(st), moment);
         play.log.push({ ply, fen, prev, plan });
         while (play.log.length > MAX_LOG) play.log.shift();

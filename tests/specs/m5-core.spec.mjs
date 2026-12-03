@@ -973,3 +973,58 @@ test('S6 fallback: a forced mate shows up in "right now"; every fallback move is
   const pz = fallback('why-puzzle', { fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', userColor: 'w' }, { solutionSan: ['Qxf7#'], themes: ['mateIn1'] });
   expect(pz.text).toBe('Start by taking the pawn on f7 with your queen, checkmate (Qxf7#). The idea: mateIn1.');
 });
+
+// ------------------------------------------------------------------ M5b QA regressions (fallback text truth + limits)
+const stubEngine = (line) => ({ analyse: async () => (line ? [line] : null) });
+const planOf = async (fen, userColor = 'w', line = null) => fallback('plan', await factPacket(stubEngine(line), fen, { userColor }));
+
+test('QA1 fallback "Right now" always fits 220 chars: mate, own hanging piece, then what you can win', async () => {
+  const f = await planOf('6k1/5ppp/8/8/4n3/8/3N1PPP/R5K1 w - - 0 1', 'w', { move: 'a1a8', san: 'Ra8#', mate: 1, scoreCp: 0, pv: ['a1a8'] });
+  expect(f.tactics.length).toBeLessThanOrEqual(MAX_PART);
+  expect(f.tactics).toMatch(/^You have a forced checkmate in 1/);
+  expect(f.tactics).toContain('Your knight on d2');
+  expect(f.tactics).toContain('e4');
+  expect(f.strategy.length).toBeLessThanOrEqual(MAX_PART);
+});
+
+test('QA2 opening big plan follows the facts: no castle advice when castled or when castling is gone', async () => {
+  const castled = await planOf('rnbq1rk1/ppp2ppp/3p1n2/4p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7');
+  expect(castled.strategy).not.toMatch(/castle|knights and bishops/i);
+  const lost = await planOf('rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPPKPPP/RNBQ1B1R b kq - 0 3', 'w');
+  expect(lost.strategy.replace('cannot castle any more', '')).not.toMatch(/castle/i);
+  expect(lost.strategy).toMatch(/king safe/);
+  expect(lost.strategy).toContain('cannot castle any more');
+  const start = await planOf(START);
+  expect(start.strategy).toMatch(/^Develop your knights and bishops, castle, and fight for the centre\./);
+});
+
+test('QA3 "Right now" says so when the user is in check and does not name the engine move', async () => {
+  const f = await planOf('4k3/8/8/p7/1b6/8/8/4K3 w - - 0 1', 'w', { move: 'e1e2', san: 'Ke2', scoreCp: -300, pv: ['e1e2'] });
+  expect(f.tactics).not.toMatch(/Nothing urgent/);
+  expect(f.tactics).toMatch(/in check from the bishop on b4/);
+  expect(f.tactics).toMatch(/move your king/);
+  expect(f.tactics).toMatch(/block/);
+  expect(f.tactics).not.toMatch(/Ke2/);
+});
+
+test('QA4 endgame big plan mentions passed pawns only when there are some, and names the square', async () => {
+  const none = await planOf('4k3/pp3p2/8/8/8/8/PP3P2/4K3 w - - 0 30');
+  expect(none.strategy).not.toMatch(/passed pawns/);
+  expect(none.strategy).toMatch(/create a passed pawn/);
+  const some = await planOf('4k3/8/8/8/P7/8/8/4K3 w - - 0 30');
+  expect(some.strategy).toMatch(/push your passed pawn on a4/);
+});
+
+test('QA5 bishopPair needs bishops on both square colours', () => {
+  expect(strategyFacts('4k3/8/8/8/8/4B3/8/2B1K3 w - - 0 1').w.bishopPair).toBe(false);
+  expect(strategyFacts('4k3/8/8/8/8/4B3/8/3BK3 w - - 0 1').w.bishopPair).toBe(true);
+});
+
+test('QA6 a defended piece attacked by a cheaper piece is warned about; the king square is stated, not "castled" claimed as fact', async () => {
+  const f = await planOf('4k3/8/8/8/3p4/8/4Q3/4K3 b - - 0 1', 'b'); // black user: nothing
+  expect(f.tactics).toBeTruthy();
+  const q = await planOf('4k3/8/8/2p5/3Q4/3K4/8/8 w - - 0 1', 'w');
+  expect(q.tactics).toMatch(/Your queen on d4 is attacked by a pawn on c5/);
+  const lines = strategyLines(strategyFacts('r1bq1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2Q1RK1 w - - 0 9'));
+  expect(lines[0]).toMatch(/king on the king side \(castled kingside, or walked there\), 3 of 3 pawns in front/);
+});

@@ -924,6 +924,13 @@ body[data-card="1"] #coach-card { display: none; } /* the mistake card has its o
 .set-note { margin: 0; padding: 0 4px; font-size: .88rem; color: var(--text-muted); }
 @media (prefers-reduced-motion: reduce) { .switch-ui, .switch-ui::after { transition: none; } }
 
+/* portrait phones: a plan with two long parts stays compact (scrolls inside) instead of making the page much taller */
+@media (max-width: 799px) and (orientation: portrait) {
+  .coach-card { max-height: 34vh; overflow-y: auto; }
+  .coach-text { font-size: .88rem; line-height: 1.32; }
+  .rv-panel .coach-card, .mistake-card .coach-card { max-height: none; }
+}
+
 /* short landscape phones: the card must not push the panel off the screen */
 @media (orientation: landscape) and (max-height: 560px) {
   .coach-card { padding: 6px 10px 8px; gap: 2px; max-height: 46%; overflow-y: auto; flex-shrink: 1; }

@@ -90,7 +90,8 @@ function hangingText(h) {
 export function strategyLines(st) {
   const out = ['w', 'b'].map((c) => {
     const x = st[c];
-    const king = x.castled ? `king castled ${x.castled}${x.cover !== null ? ` (${x.cover} of 3 pawns in front)` : ''}`
+    // a FEN cannot tell a king that castled from one that walked there: say where it is and what shelters it, without claiming it castled
+    const king = x.castled ? `king on the ${x.castled === 'kingside' ? 'king' : 'queen'} side (castled ${x.castled}, or walked there)${x.cover !== null ? `, ${x.cover} of 3 pawns in front` : ''}`
       : x.canCastle ? 'king not castled yet (can still castle)' : 'king not castled and can no longer castle';
     const parts = [king, x.home ? `${x.home} minor piece${x.home === 1 ? '' : 's'} not developed` : 'minor pieces developed', `${x.islands} pawn island${x.islands === 1 ? '' : 's'}`];
     if (x.doubled.length) parts.push(`doubled pawns on the ${x.doubled.join(', ')}-file`);
@@ -298,7 +299,7 @@ export function strategyFacts(fen) {
       doubled,
       isolated,
       passed,
-      bishopPair: pieces[c].filter((x) => x.type === 'b').length >= 2,
+      bishopPair: new Set(pieces[c].filter((x) => x.type === 'b').map((x) => (x.f + x.r) % 2)).size === 2, // both square colours
       halfOpen: [...FILES].filter((_, f) => !filesOwn.has(f) && filesEnemy.has(f)),
       centre: [3, 4].filter((f) => filesOwn.has(f)).map((f) => FILES[f]),
       rooks: pieces[c].filter((x) => x.type === 'r').length,
@@ -656,14 +657,24 @@ function planFallback(p, extra, make) {
   const diff = (me === 'w' ? 1 : -1) * p.material.diff;
   const hl = [];
   // ---- big plan: phase rule + strategy facts
+  const mineF = p.strategy ? p.strategy[me] : null;
   let body;
   if (extra.trigger === 'king-cover') {
     body = 'Keep your king safe: do not push the pawns in front of it any further, and trade off the pieces that attack it.';
   } else if (p.phase === 'opening') {
-    body = 'Develop your knights and bishops, castle, and fight for the centre.';
+    const items = [];
+    if (!mineF || mineF.home >= 3) items.push('develop your knights and bishops');
+    else if (mineF.home > 0) items.push('develop your remaining minor pieces');
+    if (!mineF || (!mineF.castled && mineF.canCastle)) items.push('castle');
+    items.push('fight for the centre');
+    if (mineF && !mineF.canCastle) items.push('keep your king safe behind its pawns');
+    const last = items.pop();
+    body = `${cap(items.length ? `${items.join(', ')}${items.length > 1 ? ',' : ''} and ${last}` : last)}.`;
     (me === 'w' ? ['d4', 'e4'] : ['d5', 'e5']).forEach((sq) => hl.push({ square: sq, tone: 'key' }));
   } else if (p.phase === 'endgame') {
-    body = 'Bring your king to the middle and push your passed pawns.';
+    if (!mineF) body = 'Bring your king to the middle and push your passed pawns.';
+    else if (mineF.passed.length) body = `Bring your king to the middle and push your passed pawn${mineF.passed.length > 1 ? 's' : ''} on ${mineF.passed.join(', ')}.`;
+    else body = 'Bring your king to the middle and try to create a passed pawn.';
   } else {
     body = 'Bring every piece into play, keep your king safe, and look for loose enemy pieces.';
   }
@@ -673,20 +684,55 @@ function planFallback(p, extra, make) {
   for (const sentence of strategySentences(p)) {
     if (`${parts.join(' ')} ${sentence}`.length <= MAX_PART) parts.push(sentence);
   }
-  const strategy = parts.join(' ');
-  // ---- right now: what is attacked, what can be won, mate; else nothing urgent
-  const tac = [];
+  const joined = parts.join(' ');
+  const strategy = joined.length > MAX_PART ? shorten(joined, MAX_PART) : joined;
+  // ---- right now, most important first; a sentence is added only while the whole still fits MAX_PART
   const arrows = [];
-  if (p.mate > 0 && p.side === me) tac.push(`You have a forced checkmate in ${p.mate}: look at every check and capture.`);
-  else if (p.mate > 0) tac.push(`${NAME[p.side]} threatens checkmate in ${p.mate}: look at every check against your king.`);
+  const chess = newChess(p.fen);
+  const tac = [];
+  const add = (...variants) => {
+    for (const v of variants) {
+      if (!v) continue;
+      if ((tac.length ? `${tac.join(' ')} ${v}` : v).length <= MAX_PART) { tac.push(v); return true; }
+    }
+    return false;
+  };
+  if (p.mate > 0 && p.side === me) add(`You have a forced checkmate in ${p.mate}: look at every check and capture.`);
+  else if (p.mate > 0) add(`${NAME[p.side]} threatens checkmate in ${p.mate}: look at every check against your king.`);
+  if (p.side === me && chess.isCheck()) {
+    const ksq = chess.board().flat().find((x) => x && x.type === 'k' && x.color === me).square;
+    const checkers = chess.attackers(ksq, other(me)).map((sq) => ({ sq, t: chess.get(sq).type }));
+    if (checkers.length === 1) {
+      const one = checkers[0];
+      const slider = ['b', 'r', 'q'].includes(one.t);
+      const nm = `${PIECE_NAME[one.t]} on ${one.sq}`;
+      add(`You are in check from the ${nm}: move your king${slider ? ', block the check' : ''} or take the ${PIECE_NAME[one.t]}.`, `You are in check from the ${nm}: get out of check.`);
+      hl.unshift({ square: one.sq, tone: 'weak' });
+    } else {
+      add(`You are in check from the ${checkers.map((x) => `${PIECE_NAME[x.t]} on ${x.sq}`).join(' and the ')}: move your king.`, 'You are in check twice: move your king.');
+    }
+  }
   if (mine.length) {
-    tac.push(`Your ${mine[0].piece} on ${mine[0].square} is attacked and not defended: protect it or move it first.`);
+    add(`Your ${mine[0].piece} on ${mine[0].square} is attacked and not defended: protect it or move it first.`,
+      `Your ${mine[0].piece} on ${mine[0].square} is attacked and loose: save it.`);
     hl.unshift({ square: mine[0].square, tone: 'weak' });
+  }
+  // a defended piece attacked by a cheaper enemy piece still loses material
+  const looseSq = new Set(mine.map((x) => x.square));
+  let cheap = null;
+  chess.board().flat().forEach((x) => {
+    if (!x || x.color !== me || x.type === 'k' || looseSq.has(x.square)) return;
+    const low = chess.attackers(x.square, other(me)).map((sq) => ({ sq, type: chess.get(sq).type })).filter((y) => VALUE[y.type] < VALUE[x.type]);
+    if (low.length && (!cheap || VALUE[x.type] > VALUE[cheap.x.type])) cheap = { x, by: low.sort((u, v) => VALUE[u.type] - VALUE[v.type])[0] };
+  });
+  if (cheap) {
+    const nm = `${PIECE_NAME[cheap.x.type]} on ${cheap.x.square}`;
+    if (add(`Your ${nm} is attacked by a ${PIECE_NAME[cheap.by.type]} on ${cheap.by.sq}: move it, or you lose more than you win.`, `Your ${nm} is attacked by a cheaper piece: move it.`) && !mine.length) hl.unshift({ square: cheap.x.square, tone: 'weak' });
   }
   if (theirs.length) {
     const cmv = p.side === me ? captureMove(p.fen, theirs[0].square) : null;
-    tac.push(`Their ${theirs[0].piece} on ${theirs[0].square} is undefended${cmv ? `: you can ${plainMoveOf(cmv, 'your')}` : ': attack it'}.`);
-    if (!mine.length) hl.unshift({ square: theirs[0].square, tone: 'target' });
+    const base = `Their ${theirs[0].piece} on ${theirs[0].square} is undefended`;
+    if (add(cmv ? `${base}: you can ${plainMoveOf(cmv, 'your')}.` : '', `${base}: attack it.`) && !mine.length) hl.unshift({ square: theirs[0].square, tone: 'target' });
   }
   const tactics = tac.length ? tac.join(' ') : 'Nothing urgent — follow the big plan.';
   return make(strategy, hl, arrows, { strategy, tactics });

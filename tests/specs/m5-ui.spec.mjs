@@ -1170,3 +1170,40 @@ for (const theme of ['light', 'dark']) {
     await tap(page, '#help-close');
   });
 }
+
+// ================================================================ M5b QA regressions
+const MATE_FEN = '6k1/5ppp/8/8/4n3/8/3N1PPP/R5K1 w - - 0 1';
+
+test('QA1 a fallback plan with mate + both hanging pieces is shown (never stuck on "Thinking…") and fits the limits', async ({ open }) => {
+  const page = await open({ game: gameRecord({ startFen: MATE_FEN }), sampler: false });
+  await tap(page, '#btn-plan');
+  await expect(planCard(page)).toHaveAttribute('data-state', 'done', { timeout: 15000 });
+  const now = await page.locator('#coach-tactics').innerText();
+  expect(now.length).toBeLessThanOrEqual(220);
+  expect(now).toMatch(/checkmate/);
+  await expect(page.locator('#coach-text')).not.toHaveText('Thinking…');
+});
+
+test('QA1b (guard) an over-long Claude answer still settles the card', async ({ open }) => {
+  const page = await open({ game: BOT_START() });
+  // a plan whose text is far too long gets past nothing: the card must not stay on "Thinking…"
+  await page.evaluate(() => { window.__ask.reply = () => ({ strategy: 'x'.repeat(5000), tactics: 'y'.repeat(5000), highlights: [], arrows: [] }); });
+  await tap(page, '#btn-plan');
+  await expect(planCard(page)).toHaveAttribute('data-state', 'done', { timeout: 15000 });
+  await expect(page.locator('#coach-text')).not.toHaveText('Thinking…');
+});
+
+test('QA7 a plan with two long parts keeps the board and the controls in view at 360x740', async ({ open }) => {
+  const long = (c) => `${c.repeat(18)} `.repeat(11).trim().slice(0, 218) + '.';
+  const page = await open({ game: BOT_START() });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.evaluate((r) => { window.__ask.reply = () => r; }, { strategy: long('big words '), tactics: long('now words '), highlights: [], arrows: [] });
+  await tap(page, '#btn-plan');
+  await expect(planCard(page)).toHaveAttribute('data-state', 'done');
+  const m = await page.evaluate(() => {
+    const r = (s) => document.querySelector(s).getBoundingClientRect();
+    return { card: r('#coach-card').height, sh: document.documentElement.scrollHeight, board: r('#board').bottom, boardTop: r('#board').top, plan: r('#btn-plan').bottom, undo: r('#btn-undo').bottom, resign: r('#btn-resign').bottom };
+  });
+  expect(m.card).toBeLessThanOrEqual(740 * 0.34 + 1); // compact: scrolls inside instead of growing the page
+  for (const k of ['board', 'plan', 'undo', 'resign']) expect(m[k], k).toBeLessThanOrEqual(740);
+});

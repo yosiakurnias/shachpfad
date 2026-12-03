@@ -254,9 +254,32 @@
         <label class="switch"><input type="checkbox" id="set-autoplan" checked><span class="switch-text">Plans at key moments</span><span class="switch-ui" aria-hidden="true"></span></label>
         <p class="set-note" id="set-calls">Coach calls today: 0 / 60</p>
         <p class="set-note" id="set-source"></p>
+        <button type="button" class="btn set-help" id="set-help">How to read moves</button>
       </fieldset>
       <div class="sheet-actions one">
         <button type="button" class="btn btn-primary" id="settings-close">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop help-backdrop" id="help-sheet" hidden>
+    <div class="sheet help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <h2 class="sheet-title" id="help-title">How to read moves</h2>
+      <p class="help-lead">Chess moves are written in a short code. The coach always says the move in words first, then shows the code in brackets.</p>
+      <dl class="help-list">
+        <div><dt>Pieces</dt><dd><b>K</b> king, <b>Q</b> queen, <b>R</b> rook, <b>B</b> bishop, <b>N</b> knight. No letter means a pawn.</dd></div>
+        <div><dt>Squares</dt><dd>Columns are <b>a</b> to <b>h</b>, left to right, and rows are <b>1</b> to <b>8</b>, counted from White's side. So <b>e4</b> is column e, row 4.</dd></div>
+        <div><dt>Symbols</dt><dd><b>x</b> takes a piece, <b>+</b> check, <b>#</b> checkmate, <b>O-O</b> castles short, <b>O-O-O</b> castles long, <b>=Q</b> promotes to a queen.</dd></div>
+      </dl>
+      <p class="help-sub">Examples</p>
+      <ul class="help-examples">
+        <li><b>Nf3</b> a knight moves to f3.</li>
+        <li><b>exd5</b> the pawn from the e-file takes the piece on d5.</li>
+        <li><b>Qxd5+</b> the queen takes on d5 and gives check.</li>
+        <li><b>O-O</b> the king castles short.</li>
+      </ul>
+      <div class="sheet-actions one">
+        <button type="button" class="btn btn-primary" id="help-close">Done</button>
       </div>
     </div>
   </div>

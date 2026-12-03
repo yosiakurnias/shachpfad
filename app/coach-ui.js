@@ -14,7 +14,7 @@
 //    dropped when the pieces on the board are not the ones the answer is about.
 
 import {
-  Coach, factPacket, keyMoment, afterPlan, makeAsk, validateAnswer, DAILY_CAP, MAX_TEXT,
+  Coach, factPacket, keyMoment, afterPlan, makeAsk, validateAnswer, DAILY_CAP, MAX_TEXT, MAX_PART,
 } from './coach.js';
 import * as store from './storage.js';
 import { checkFen } from './fen.js';
@@ -50,9 +50,15 @@ function h(tag, props = {}, ...kids) {
 
 /** What may be stored with a game: validated, because a saved game is untrusted input. */
 function cleanPlan(p) {
-  if (!isObj(p) || typeof p.text !== 'string' || !p.text.trim() || p.text.length > MAX_TEXT + 10) return null;
+  if (!isObj(p)) return null;
+  // two parts (M5b) or the old single text (M5, cached / saved before): the old text is the big plan
+  const strategy = typeof p.strategy === 'string' ? p.strategy : p.text;
+  const tactics = typeof p.tactics === 'string' ? p.tactics : '';
+  if (typeof strategy !== 'string' || !strategy.trim() || strategy.length > MAX_TEXT + 10 || tactics.length > MAX_PART + 10) return null;
   return {
-    text: p.text,
+    text: strategy,
+    strategy,
+    tactics,
     highlights: (Array.isArray(p.highlights) ? p.highlights : [])
       .filter((x) => isObj(x) && SQUARE_RE.test(x.square) && TONES.includes(x.tone)).slice(0, 3)
       .map((x) => ({ square: x.square, tone: x.tone })),
@@ -80,7 +86,7 @@ function cleanLog(raw, maxPly) {
     if (!plan) continue;
     const fen = typeof e.fen === 'string' && checkFen(e.fen).ok ? e.fen : '';
     // a saved game is untrusted: visuals must fit the position they were made for, else they are dropped (K3)
-    const v = fen ? validateAnswer(plan, fen) : null;
+    const v = fen ? validateAnswer({ text: plan.strategy, highlights: plan.highlights, arrows: plan.arrows }, fen) : null;
     plan.highlights = v ? v.highlights : [];
     plan.arrows = v ? v.arrows : [];
     out.push({ ply: e.ply, fen, prev: cleanPrev(e.prev), plan });
@@ -104,9 +110,16 @@ export function createCoachUI(ctx) {
     const badge = h('span', { class: 'coach-badge', id: `${prefix}-badge`, hidden: true, title: 'This text was written from engine facts, not by Claude' }, 'Engine tip');
     const whyNow = h('p', { class: 'coach-why-now', id: `${prefix}-why-now`, hidden: true });
     const text = h('p', { class: 'coach-text', id: `${prefix}-text` });
+    const tactics = h('p', { class: 'coach-text coach-tactics', id: `${prefix}-tactics` });
+    const labelBig = h('span', { class: 'coach-label', id: `${prefix}-label-big` }, 'Big plan');
+    const labelNow = h('span', { class: 'coach-label', id: `${prefix}-label-now` }, 'Right now');
+    const bigPart = h('div', { class: 'coach-part', id: `${prefix}-part-big` }, labelBig, text);
+    const nowPart = h('div', { class: 'coach-part', id: `${prefix}-part-now`, hidden: true }, labelNow, tactics);
+    const help = h('button', { type: 'button', class: 'coach-help', id: `${prefix}-help` }, 'How to read moves');
+    help.addEventListener('click', () => openHelp(help));
     const notice = h('p', { class: 'coach-notice', id: `${prefix}-notice`, hidden: true });
     const root = h('section', { class: 'coach-card coach-ui', id: `${prefix}-card`, 'aria-live': 'polite', hidden: true },
-      h('div', { class: 'coach-head' }, titleEl, badge), whyNow, text, notice);
+      h('div', { class: 'coach-head' }, titleEl, badge), whyNow, bigPart, nowPart, notice, help);
     host.appendChild(root);
     let last = null;
     const api = {
@@ -119,7 +132,13 @@ export function createCoachUI(ctx) {
         root.dataset.source = res.fallback ? 'engine' : 'claude';
         root.removeAttribute('aria-busy');
         titleEl.textContent = heading;
-        text.textContent = res.text;
+        // a plan has two parts with headings; every other answer is one plain text
+        const parts = typeof res.strategy === 'string';
+        root.dataset.parts = parts ? '2' : '1';
+        labelBig.hidden = !parts;
+        text.textContent = parts ? res.strategy : res.text;
+        tactics.textContent = parts ? res.tactics || '' : '';
+        nowPart.hidden = !parts || !res.tactics;
         badge.hidden = !res.fallback;
         whyNow.hidden = !why;
         whyNow.textContent = why;
@@ -132,6 +151,9 @@ export function createCoachUI(ctx) {
         root.setAttribute('aria-busy', 'true');
         titleEl.textContent = heading;
         text.textContent = 'Thinking…';
+        root.dataset.parts = '1';
+        labelBig.hidden = true;
+        nowPart.hidden = true;
         badge.hidden = true;
         whyNow.hidden = true;
         notice.hidden = true;
@@ -241,7 +263,7 @@ export function createCoachUI(ctx) {
       res = await coach.request(spec.kind, packet, { signal: ac.signal, extra });
     } catch (e) {
       if (dead() || isAbort(e)) { finish(); if (gen === slot.gen) slot.card.settle(); return false; }
-      res = { text: 'The coach could not look at this position. Try again in a moment.', highlights: [], arrows: [], fallback: true, reason: 'bad-answer' };
+      res = { text: 'The coach could not look at this position. Try again in a moment.', ...(spec.kind === 'plan' ? { strategy: 'The coach could not look at this position. Try again in a moment.', tactics: '' } : {}), highlights: [], arrows: [], fallback: true, reason: 'bad-answer' };
     }
     if (dead()) { finish(); if (gen === slot.gen) slot.card.settle(); return false; }
     finish();
@@ -365,7 +387,7 @@ export function createCoachUI(ctx) {
   const planAt = (ply) => {
     let found = null;
     for (const e of play.log) if (e.ply <= ply) found = e;
-    return found ? found.plan.text : null;
+    return found ? found.plan.strategy : null;
   };
 
   // ================================================================ "Why?" buttons (review, fix step, mistake card, puzzle)
@@ -524,6 +546,26 @@ export function createCoachUI(ctx) {
   setCoach.addEventListener('change', () => { settings.enabled = setCoach.checked; applySettings(); });
   setAuto.addEventListener('change', () => { settings.autoplan = setAuto.checked; applySettings(); });
 
+  // ================================================================ "How to read moves" help sheet (S5)
+  const helpSheet = $('help-sheet');
+  let helpOpener = null;
+  function openHelp(opener) {
+    helpOpener = opener || null;
+    helpSheet.hidden = false;
+    $('help-close').focus({ preventScroll: true });
+  }
+  function closeHelp() {
+    helpSheet.hidden = true;
+    const back = helpOpener && document.contains(helpOpener) && !helpOpener.closest('[hidden]') ? helpOpener : null;
+    if (back) back.focus({ preventScroll: true });
+    helpOpener = null;
+  }
+  $('set-help').addEventListener('click', () => openHelp($('set-help')));
+  $('help-close').addEventListener('click', closeHelp);
+  helpSheet.addEventListener('click', (e) => { if (e.target === helpSheet) closeHelp(); });
+  // Escape closes the sheet on top (the help sheet lies over the settings sheet)
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !helpSheet.hidden) { e.stopImmediatePropagation(); closeHelp(); } }, true);
+
   // ================================================================ Claude (claude.ai `sample` capability)
   /** Never throws and never blocks start-up: the app is already running when this resolves. */
   async function connect() {
@@ -556,7 +598,7 @@ export function createCoachUI(ctx) {
         hasAsk: !!coach.ask,
         denied: coach.denied,
         calls: coach.callsToday(),
-        plan: last ? { ply: last.ply, text: last.plan.text, trigger: last.plan.trigger, fallback: last.plan.fallback, why: last.plan.why } : null,
+        plan: last ? { ply: last.ply, text: last.plan.text, strategy: last.plan.strategy, tactics: last.plan.tactics, trigger: last.plan.trigger, fallback: last.plan.fallback, why: last.plan.why } : null,
         plans: play.log.length,
         busy: Object.fromEntries(slots.map((s) => [s.name, s.busy])),
         marks: { fen: marks.fen },

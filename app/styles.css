@@ -868,6 +868,19 @@ body[data-coach="off"] .coach-ui { display: none !important; }
   line-height: 1.5;
 }
 .coach-why-now { margin: 0; font-size: .82rem; font-weight: 600; color: var(--text-muted); }
+.coach-part { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.coach-part[hidden] { display: none; }
+.coach-label { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.coach-label[hidden] { display: none; }
+.coach-part + .coach-part { margin-top: 2px; }
+.coach-tactics { font-weight: 500; }
+/* "How to read moves": 44 px tap target without taking 44 px of card height */
+.coach-help {
+  align-self: flex-start; min-height: 44px; margin: -10px 0 -12px -6px; padding: 0 6px;
+  border: 0; background: none; color: var(--coach-ink); font: inherit; font-size: .8rem; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.coach-card[data-state="thinking"] .coach-help { display: none; }
 .coach-text { margin: 0; font-size: .95rem; line-height: 1.38; overflow-wrap: anywhere; }
 .coach-card[data-state="thinking"] .coach-text { color: var(--text-muted); font-style: italic; }
 .coach-notice { margin: 0; font-size: .82rem; font-weight: 600; color: var(--danger); }
@@ -927,3 +940,17 @@ body[data-card="1"] #coach-card { display: none; } /* the mistake card has its o
 /* review: only the move list may shrink or grow; the graph, nav and coach row keep their height (QA M4, 3 Dec 2026) */
 .rv-review > * { flex-shrink: 0; }
 .rv-review > .rv-moves { flex-shrink: 1; }
+
+/* help sheet (S5) and its link in Settings */
+.help-backdrop { z-index: 60; }
+.set-help { align-self: stretch; margin-top: 4px; border-color: var(--coach-ink); color: var(--coach-ink); background: var(--coach-soft); }
+.help-lead, .help-sub { margin: 0; }
+.help-sub { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.help-list { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.help-list dt { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--coach-ink); }
+.help-list dd { margin: 0; line-height: 1.4; }
+.help-examples { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.35; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .help-sheet { display: flex; width: min(560px, 100%); gap: 8px; padding: 12px 14px; }
+  .help-sheet .sheet-title { font-size: 1.1rem; }
+}

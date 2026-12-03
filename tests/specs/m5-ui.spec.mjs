@@ -14,7 +14,8 @@ const SHOTS = path.resolve(HERE, '..', 'shots');
 const START = new Chess().fen();
 const key = (f) => f.split(' ').slice(0, 4).join(' ');
 
-const PLAN_TEXT = 'Your plan: castle, then attack the centre with d4.';
+const PLAN_TEXT = 'Castle, then attack the centre with your d-pawn and use the open files.';
+const PLAN_NOW = 'Nothing urgent — follow the big plan.';
 const MOVE_TEXT = 'This move gives Black a free attack. Watch the f7 square.';
 const PUZZLE_TEXT = 'The queen takes on h7 and it is checkmate.';
 
@@ -68,12 +69,12 @@ const CLAUDE_SCRIPTS = {
 // ---------------------------------------------------------------- in-page helpers
 /** The fake Claude: window.__ask. reply(prompt) -> object | string, or throws {code}. */
 async function installAsk(page) {
-  await page.evaluate(({ PLAN_TEXT, MOVE_TEXT, PUZZLE_TEXT }) => {
+  await page.evaluate(({ PLAN_TEXT, PLAN_NOW, MOVE_TEXT, PUZZLE_TEXT }) => {
     const ask = { calls: [], aborted: 0, gate: null, release: null, ignoreSignal: false, reply: null };
     ask.hold = () => { ask.gate = new Promise((r) => { ask.release = () => { ask.gate = null; r(); }; }); };
     ask.defaultReply = (prompt) => {
       if (prompt.includes('Give the player a PLAN')) {
-        return { text: PLAN_TEXT, highlights: [{ square: 'd4', tone: 'key' }, { square: 'e4', tone: 'target' }, { square: 'f7', tone: 'weak' }], arrows: [{ from: 'g1', to: 'f3' }] };
+        return { strategy: PLAN_TEXT, tactics: PLAN_NOW, highlights: [{ square: 'd4', tone: 'key' }, { square: 'e4', tone: 'target' }, { square: 'f7', tone: 'weak' }], arrows: [{ from: 'g1', to: 'f3' }] };
       }
       if (prompt.includes('why the solution works')) {
         return { text: PUZZLE_TEXT, highlights: [{ square: 'h7', tone: 'target' }], arrows: [{ from: 'c2', to: 'h7' }] };
@@ -94,7 +95,7 @@ async function installAsk(page) {
     });
     window.__ask = ask;
     window.schachpfad.coach.setSampler(ask.fn);
-  }, { PLAN_TEXT, MOVE_TEXT, PUZZLE_TEXT });
+  }, { PLAN_TEXT, PLAN_NOW, MOVE_TEXT, PUZZLE_TEXT });
 }
 
 /** The injected analyser from the M4 tests (scripted rows + a depth-2 material toy search for the rest). */
@@ -422,8 +423,8 @@ test('K4 not_granted: engine tip with the "Engine tip" badge, and Claude is not 
   await expect(planCard(page)).toHaveAttribute('data-state', 'done');
   await expect(page.locator('#coach-badge')).toBeVisible();
   await expect(page.locator('#coach-badge')).toHaveText('Engine tip');
-  await expect(page.locator('#coach-text')).toContainText('Your plan:');
-  await expect(page.locator('#coach-text')).toContainText('develop your knights and bishops');
+  await expect(page.locator('#coach-text')).toContainText('Develop your knights and bishops');
+  await expect(page.locator('#coach-text')).toContainText('Develop your knights and bishops');
   expect((await cstate(page)).plan.fallback).toBe(true);
   expect(await askCalls(page)).toBe(1);
   await tap(page, '#btn-plan');
@@ -438,7 +439,7 @@ test('K4 rate_limited: engine tip plus "Coach is resting — try later"', async 
   await tap(page, '#btn-plan');
   await expect(page.locator('#coach-badge')).toBeVisible();
   await expect(page.locator('#coach-notice')).toHaveText('Coach is resting — try later');
-  await expect(page.locator('#coach-text')).toContainText('Your plan:');
+  await expect(page.locator('#coach-text')).toContainText('Develop your knights and bishops');
 });
 
 test('K3 an answer that is not JSON gives engine text and the badge, never an error on screen', async ({ open }) => {
@@ -446,7 +447,7 @@ test('K3 an answer that is not JSON gives engine text and the badge, never an er
   await page.evaluate(() => { window.__ask.reply = () => 'Sure! Here is my plan: attack.'; });
   await tap(page, '#btn-plan');
   await expect(page.locator('#coach-badge')).toBeVisible();
-  await expect(page.locator('#coach-text')).toContainText('Your plan:');
+  await expect(page.locator('#coach-text')).toContainText('Develop your knights and bishops');
   await expect(page.locator('#coach-notice')).toBeHidden();
   await page.evaluate(() => { window.__ask.reply = () => ({ text: '', highlights: [] }); }); // empty text: also unusable
   await tap(page, '#btn-plan');
@@ -473,7 +474,7 @@ test('X3 without window.claude (GitHub Pages): the app works and every coach fea
   expect((await cstate(page)).hasAsk).toBe(false);
   await tap(page, '#btn-plan');
   await expect(page.locator('#coach-badge')).toBeVisible();
-  await expect(page.locator('#coach-text')).toContainText('Your plan:');
+  await expect(page.locator('#coach-text')).toContainText('Develop your knights and bishops');
   await mv(page, 'e2e4');
   await waitHistory(page, 2); // the game itself is not affected
   await tap(page, '#btn-settings');
@@ -489,7 +490,7 @@ for (const variant of ['null', 'reject', 'nouse', 'throws', 'hang']) {
     expect((await cstate(page)).hasAsk).toBe(false);
     await tap(page, '#btn-plan');
     await expect(page.locator('#coach-badge')).toBeVisible();
-    await expect(page.locator('#coach-text')).toContainText('Your plan:');
+    await expect(page.locator('#coach-text')).toContainText('Develop your knights and bishops');
     await mv(page, 'e2e4');
     await waitHistory(page, 2);
   });
@@ -993,3 +994,179 @@ test('Review layout: with the Why? answer shown, the graph keeps its height and 
     expect((await page.locator(id).boundingBox()).height, id).toBeGreaterThanOrEqual(43.5);
   }
 });
+
+// ================================================================ M5b: two-part plan, readable moves, help sheet
+const OLD_PLAN_REC = (text) => ({ ...gameRecord({ ...G2, resigned: 'w' }), coach: { log: [{ ply: 2, fen: '', prev: { lastPlanPly: 2, done: [] }, plan: { text, highlights: [], arrows: [], fallback: false, why: '', trigger: '' } }] } });
+const NEW_PLAN_REC = (strategy, tactics) => ({ ...gameRecord({ ...G2, resigned: 'w' }), coach: { log: [{ ply: 2, fen: '', prev: { lastPlanPly: 2, done: [] }, plan: { strategy, tactics, highlights: [], arrows: [], fallback: false, why: '', trigger: '' } }] } });
+const VIEWPORTS = [{ width: 360, height: 740 }, { width: 740, height: 360 }, { width: 1280, height: 800 }];
+
+test('S1/S3 the plan card has a "Big plan" and a "Right now" part from ONE call', async ({ open }) => {
+  const page = await open({ game: BOT_START() });
+  await tap(page, '#btn-plan');
+  await expect(page.locator('#coach-text')).toHaveText(PLAN_TEXT);
+  await expect(page.locator('#coach-label-big')).toHaveText('Big plan');
+  await expect(page.locator('#coach-label-now')).toHaveText('Right now');
+  await expect(page.locator('#coach-label-big')).toBeVisible();
+  await expect(page.locator('#coach-label-now')).toBeVisible();
+  await expect(page.locator('#coach-tactics')).toHaveText(PLAN_NOW);
+  expect(await askCalls(page)).toBe(1);
+  const st = await cstate(page);
+  expect(st.plan).toMatchObject({ strategy: PLAN_TEXT, tactics: PLAN_NOW });
+  // the prompt asks for both parts, carries the strategy facts and the plain-words rule
+  const prompt = await page.evaluate(() => window.__ask.calls[0]);
+  expect(prompt).toContain('"strategy"');
+  expect(prompt).toContain('"tactics"');
+  expect(prompt).toContain('Structure - White:');
+  expect(prompt).toContain('plain words first');
+  // the big plan stays when the user moves; only the board marks clear
+  await mv(page, 'e2e4');
+  await waitHistory(page, 2);
+  expect(await coachSquares(page)).toEqual([]);
+  await expect(page.locator('#coach-text')).toHaveText(PLAN_TEXT);
+  await expect(page.locator('#coach-tactics')).toHaveText(PLAN_NOW);
+});
+
+test('S1 a Why? answer is one plain text: no "Big plan" / "Right now" headings', async ({ open }) => {
+  const page = await open(reviewOpen());
+  await toReview(page);
+  await tap(page, '#btn-why');
+  await expect(page.locator('#rv-coach-text')).toHaveText(MOVE_TEXT);
+  await expect(page.locator('#rv-coach-label-big')).toBeHidden();
+  await expect(page.locator('#rv-coach-label-now')).toBeHidden();
+  await expect(page.locator('#rv-coach-tactics')).toBeHidden();
+});
+
+test('S1 an old single-text plan saved with the game renders as the big plan (play and review)', async ({ open }) => {
+  const page = await open({ game: OLD_PLAN_REC('Your plan: develop and castle.'), toy: { overrides: G2_TABLE } });
+  await expect(page.locator('#coach-text')).toHaveText('Your plan: develop and castle.');
+  await expect(page.locator('#coach-label-big')).toBeVisible();
+  await expect(page.locator('#coach-part-now')).toBeHidden();
+  await toReview(page);
+  await expect(page.locator('#rv-plan-text')).toHaveText('Your plan: develop and castle.');
+  await expect(page.locator('#rv-plan-part-now')).toBeHidden();
+  await tap(page, '#btn-why');
+  await expect(page.locator('#rv-coach-text')).toHaveText(MOVE_TEXT);
+  expect(await page.evaluate(() => window.__ask.calls[0])).toContain("The player's current plan: Your plan: develop and castle.");
+});
+
+test('S1/S3 review shows both parts of the latest plan; a new Plan request gets a two-part answer despite an old cached one', async ({ open }) => {
+  const page = await open({ game: NEW_PLAN_REC('Castle and use the open d-file.', 'Your knight on c3 is safe.'), toy: { overrides: G2_TABLE } });
+  await expect(page.locator('#coach-text')).toHaveText('Castle and use the open d-file.');
+  await expect(page.locator('#coach-tactics')).toHaveText('Your knight on c3 is safe.');
+  await toReview(page);
+  await expect(page.locator('#rv-plan-text')).toHaveText('Castle and use the open d-file.');
+  await expect(page.locator('#rv-plan-tactics')).toHaveText('Your knight on c3 is safe.');
+  await expect(page.locator('#rv-plan-label-big')).toBeVisible();
+  await expect(page.locator('#rv-plan-label-now')).toBeVisible();
+});
+
+test('S1 an old single-text plan cached by M5 does not block a fresh two-part answer', async ({ open }) => {
+  const page2 = await open({ game: BOT_START(), seeds: { 'coach.cache.v1': [[`plan|${START}|`, { text: 'Old cached plan.', highlights: [], arrows: [] }]] } });
+  await tap(page2, '#btn-plan');
+  await expect(page2.locator('#coach-text')).toHaveText(PLAN_TEXT);
+  await expect(page2.locator('#coach-tactics')).toHaveText(PLAN_NOW);
+});
+
+test('S6 without Claude the plan card has both parts, with plain-words moves and the Engine tip badge', async ({ open }) => {
+  const page = await open({ game: BOT_START(), sampler: false });
+  await tap(page, '#btn-plan');
+  await expect(page.locator('#coach-badge')).toBeVisible();
+  await expect(page.locator('#coach-text')).toContainText('Develop your knights and bishops');
+  await expect(page.locator('#coach-label-now')).toBeVisible();
+  await expect(page.locator('#coach-tactics')).toHaveText('Nothing urgent — follow the big plan.');
+});
+
+test('S4 the fallback names a move in plain words with the notation in brackets', async ({ open }) => {
+  const page = await open({ ...reviewOpen(), sampler: false });
+  await toReview(page);
+  await tap(page, '#btn-why');
+  await expect(page.locator('#rv-coach-text')).toContainText('(Bc4)');
+  const t = await page.locator('#rv-coach-text').innerText();
+  expect(t).toMatch(/\(Bc4\)/); // the notation in brackets...
+  expect(t).toMatch(/bishop from f1 to c4 \(Bc4\)/); // ...after the words
+  expect(t).not.toMatch(/(^|[ .])Bc4(?!\))/);
+});
+
+test('S5 "How to read moves": a link in the card and in Settings opens a help sheet (no dialogs), closes with Done / Escape / tap outside', async ({ open }) => {
+  const page = await open({ game: BOT_START() });
+  await tap(page, '#btn-plan');
+  await expect(page.locator('#coach-text')).toHaveText(PLAN_TEXT);
+  await expect(page.locator('#help-sheet')).toBeHidden();
+  const link = page.locator('#coach-help');
+  await expect(link).toBeVisible();
+  expect((await link.boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+  await tap(page, '#coach-help');
+  await expect(page.locator('#help-sheet')).toBeVisible();
+  const txt = await page.locator('#help-sheet').innerText();
+  for (const need of ['K king', 'Q queen', 'R rook', 'B bishop', 'N knight', 'No letter means a pawn', 'a to h', 'takes', 'check', 'checkmate', 'O-O', 'O-O-O', '=Q', 'Nf3', 'exd5', 'Qxd5+']) {
+    expect(txt.replace(/\s+/g, ' ').replace(/\n/g, ' '), need).toContain(need.includes(' ') ? need : need);
+  }
+  expect((await page.locator('#help-close').boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+  await tap(page, '#help-close');
+  await expect(page.locator('#help-sheet')).toBeHidden();
+  await tap(page, '#coach-help');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#help-sheet')).toBeHidden();
+  // from Settings: the help sheet lies over the settings sheet; closing it returns to Settings
+  await tap(page, '#btn-settings');
+  expect((await page.locator('#set-help').boundingBox()).height).toBeGreaterThanOrEqual(43.5);
+  await tap(page, '#set-help');
+  await expect(page.locator('#help-sheet')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#help-sheet')).toBeHidden();
+  await expect(page.locator('#settings-sheet')).toBeVisible();
+  await tap(page, '#set-help');
+  await tap(page, '#help-sheet', { position: { x: 3, y: 3 } });
+  await expect(page.locator('#help-sheet')).toBeHidden();
+  await expect(page.locator('#settings-sheet')).toBeVisible();
+});
+
+for (const theme of ['light', 'dark']) {
+  for (const vp of VIEWPORTS) {
+    test(`S5/S7 help sheet and two-part card fit ${vp.width}x${vp.height} in the ${theme} theme`, async ({ open }) => {
+      const page = await open({ game: BOT_START() });
+      await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+      await page.setViewportSize(vp);
+      await tap(page, '#btn-plan');
+      await expect(page.locator('#coach-tactics')).toHaveText(PLAN_NOW);
+      const lay = await page.evaluate(() => {
+        const r = (s) => document.querySelector(s).getBoundingClientRect().toJSON();
+        return { sw: document.documentElement.scrollWidth, sh: document.documentElement.scrollHeight, card: r('#coach-card'), help: r('#coach-help') };
+      });
+      expect(lay.sw).toBeLessThanOrEqual(vp.width);
+      expect(lay.help.height).toBeGreaterThanOrEqual(43.5);
+      if (vp.width >= 560) expect(lay.sh, 'no page scroll beside the board').toBeLessThanOrEqual(vp.height);
+      await tap(page, '#coach-help');
+      const m = await page.evaluate(() => {
+        const sheet = document.querySelector('#help-sheet .sheet').getBoundingClientRect();
+        const done = document.getElementById('help-close').getBoundingClientRect();
+        const ink = (el) => { const c = getComputedStyle(el); return { color: c.color, bg: getComputedStyle(el.closest('.sheet')).backgroundColor }; };
+        return { sw: document.documentElement.scrollWidth, sheet: sheet.toJSON(), done: done.toJSON(), ink: ink(document.querySelector('.help-lead')) };
+      });
+      expect(m.sw).toBeLessThanOrEqual(vp.width);
+      expect(m.sheet.left).toBeGreaterThanOrEqual(0);
+      expect(m.sheet.right).toBeLessThanOrEqual(vp.width);
+      expect(m.done.height).toBeGreaterThanOrEqual(43.5);
+      expect(m.done.bottom).toBeLessThanOrEqual(vp.height + 1); // Done is reachable without scrolling the page
+      expect(m.done.top).toBeGreaterThanOrEqual(0);
+      expect(m.ink.color).not.toBe(m.ink.bg); // text differs from the sheet background in this theme
+      await tap(page, '#help-close');
+      await expect(page.locator('#help-sheet')).toBeHidden();
+    });
+  }
+}
+
+for (const theme of ['light', 'dark']) {
+  const shot = (page, info, name, fullPage = false) => page.screenshot({ path: path.join(SHOTS, `m5b-${info.project.name}-${theme}-${name}.png`), fullPage });
+  test(`S7 screenshots ${theme}: two-part plan card and help sheet`, async ({ open }, info) => {
+    const page = await open({ game: BOT_START() });
+    await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
+    await tap(page, '#btn-plan');
+    await expect(page.locator('#coach-tactics')).toBeVisible();
+    await shot(page, info, 'plan', info.project.name === 'phone');
+    await tap(page, '#coach-help');
+    await expect(page.locator('#help-sheet')).toBeVisible();
+    await shot(page, info, 'help');
+    await tap(page, '#help-close');
+  });
+}

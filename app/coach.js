@@ -16,6 +16,8 @@ export const CACHE_KEY = 'coach.cache.v1';  // storage.js key: [[key, answer], .
 export const DAILY_CAP = 60;
 export const CACHE_MAX = 300;
 export const MAX_TEXT = 320;
+export const MAX_PART = 220; // strategy / tactics of a plan
+export const PLAN_VERSION = 2; // plan answers have two parts since M5b; part of the plan cache key
 export const MAX_HIGHLIGHTS = 3;
 export const MAX_ARROWS = 2;
 export const PLAN_SPACING = 8; // plies between two automatic plans
@@ -36,33 +38,43 @@ const colorOfFen = (fen) => (String(fen).split(' ')[1] === 'b' ? 'b' : 'w');
 export const PROMPT_INSTRUCTIONS = [
   'You are a friendly chess coach for a beginner rated about 600-900. Write plain English, short sentences, no jargon.',
   'Use ONLY the facts listed below. Never invent moves, pieces, squares or evaluations. If a fact is missing, do not guess it.',
-  'Write moves only in the standard notation (SAN) exactly as they appear in the facts, and mention a move only if it appears there.',
+  'Whenever you mention a move, say it in plain words first and put the notation (SAN) in brackets right after it, copied exactly from the facts,',
+  'for example "take the pawn on d5 with your queen, giving check (Qxd5+)" or "move your knight from g1 to f3 (Nf3)". Never write bare notation, and mention a move only if it appears in the facts.',
   'Talk to the player as "you" (the player is the colour named in the facts). Be concrete and kind, never vague ("improve your position" is useless).',
-  'Answer with ONE JSON object and nothing else, in exactly this shape:',
-  '{"text": string, "highlights": [{"square": "e4", "tone": "target"|"weak"|"key"}], "arrows": [{"from": "e2", "to": "e4"}]}',
-  `"text" is at most ${MAX_TEXT} characters (aim for 2 short sentences). Use at most ${MAX_HIGHLIGHTS} highlights and ${MAX_ARROWS} arrows.`,
+  'Answer with ONE JSON object and nothing else, in the shape given in the task.',
+  `Use at most ${MAX_HIGHLIGHTS} highlights and ${MAX_ARROWS} arrows.`,
   'Highlight tones: "target" = a square or enemy piece you want to attack, "weak" = a weak or undefended square or piece, "key" = a key square or piece to use.',
   'Every square must be written like "e4". Each arrow must start on a square that holds a piece in the position (or where a move in the facts starts). Leave "highlights" and "arrows" empty if unsure.',
 ].join('\n');
 
+const SHAPE_TEXT = `{"text": string, "highlights": [{"square": "e4", "tone": "target"|"weak"|"key"}], "arrows": [{"from": "e2", "to": "e4"}]}\n"text" is at most ${MAX_TEXT} characters (aim for 2 short sentences).`;
+const SHAPE_PLAN = `{"strategy": string, "tactics": string, "highlights": [{"square": "e4", "tone": "target"|"weak"|"key"}], "arrows": [{"from": "e2", "to": "e4"}]}\n"strategy" and "tactics" are each at most ${MAX_PART} characters (1-2 short sentences each).`;
+
 /** The task per kind. `{why}` / `{plan}` / `{puzzle}` lines are added from `extra` by buildPrompt. */
 export const PROMPT_TASKS = {
   plan: [
-    'TASK: Give the player a PLAN for the next few moves.',
-    'Start "text" with "Your plan: " and give 1-2 short sentences with concrete actions in the order to do them,',
-    'for example "Your plan: castle, then push f4-f5 to attack the king. Black\'s weak square is d5."',
-    'Name real pieces and squares from the facts. If one of your pieces is attacked and undefended, say to fix that first.',
-    'Use arrows for the main piece moves of the plan (at most 2) and highlights for the squares you talk about.',
+    'TASK: Give the player a PLAN in two parts. Answer shape:',
+    SHAPE_PLAN,
+    '"strategy" = the BIG PLAN for the next ~10 moves: where the pieces belong, the pawn structure, which side of the board to play on, king safety, good and bad trades, the long-term target.',
+    'Ground it in the "Structure" facts and it must still make sense many moves from now, for example "Castle, then bring your rooks to the open d-file and aim at Black\'s isolated pawn on a7."',
+    '"tactics" = RIGHT NOW, the next 1-3 moves: threats against the player, pieces to rescue, things the player can win, checks and captures worth a look.',
+    'Ground it in the engine facts (undefended pieces, best line, the opponent\'s threat). Name the idea and the squares; never give the engine\'s best move as an order.',
+    'If nothing is urgent write "Nothing urgent — follow the big plan."',
+    'Use arrows for the main piece moves (at most 2) and highlights for the squares you talk about: for "tactics" if it names squares, else for the big plan.',
+    'If one of your pieces is attacked and undefended, "tactics" says to fix that first.',
   ].join('\n'),
   'why-move': [
-    'TASK: Explain why the move marked "Move in question" is good or bad, in 1-2 short sentences.',
+    'TASK: Explain why the move marked "Move in question" is good or bad, in 1-2 short sentences. Answer shape:',
+    SHAPE_TEXT,
     'Compare it with the engine\'s best move if they differ, and say what the opponent can do now (use "Opponent\'s best reply" and its line if given).',
     'Say the idea in plain words (for example "it leaves your knight on f3 undefended, so the queen can take it").',
     'If a plan is given, say whether the move fits it. Use an arrow for the key move (the best move or the opponent\'s threat) and highlights for the pieces involved.',
   ].join('\n'),
   'why-puzzle': [
-    'TASK: Explain in 1-2 short sentences why the solution works. Name the tactic idea using the themes given',
-    '(for example "the knight forks the king and the queen"). Use only the solution moves listed; do not add other moves.',
+    'TASK: Explain in 1-2 short sentences why the solution works. Answer shape:',
+    SHAPE_TEXT,
+    'Name the tactic idea using the themes given (for example "the knight forks the king and the queen").',
+    'Use only the solution moves listed; do not add other moves.',
     'Use arrows for the first move or two of the solution and highlights for the pieces that are attacked.',
   ].join('\n'),
 };
@@ -74,6 +86,25 @@ function hangingText(h) {
   return h.map((x) => `${x.piece} on ${x.square}`);
 }
 
+/** One short line per side ("Structure - White: ...") plus the open files; only notable features are listed. */
+export function strategyLines(st) {
+  const out = ['w', 'b'].map((c) => {
+    const x = st[c];
+    const king = x.castled ? `king castled ${x.castled}${x.cover !== null ? ` (${x.cover} of 3 pawns in front)` : ''}`
+      : x.canCastle ? 'king not castled yet (can still castle)' : 'king not castled and can no longer castle';
+    const parts = [king, x.home ? `${x.home} minor piece${x.home === 1 ? '' : 's'} not developed` : 'minor pieces developed', `${x.islands} pawn island${x.islands === 1 ? '' : 's'}`];
+    if (x.doubled.length) parts.push(`doubled pawns on the ${x.doubled.join(', ')}-file`);
+    if (x.isolated.length) parts.push(`isolated pawns: ${x.isolated.join(', ')}`);
+    if (x.passed.length) parts.push(`passed pawns: ${x.passed.join(', ')}`);
+    if (x.bishopPair) parts.push('has both bishops');
+    if (x.halfOpen.length) parts.push(`half-open file${x.halfOpen.length === 1 ? '' : 's'}: ${x.halfOpen.join(', ')}`);
+    parts.push(`centre pawns: ${x.centre.length ? x.centre.join(', ') : 'none'}`);
+    return `Structure - ${NAME[c]}: ${parts.join('; ')}.`;
+  });
+  if (st.open && st.open.length) out.push(`Open files (no pawns): ${st.open.join(', ')}.`);
+  return out;
+}
+
 /** The fact lines (also useful for debugging). */
 export function factLines(p) {
   const me = p.userColor;
@@ -83,6 +114,7 @@ export function factLines(p) {
     `Material (pawn 1, knight/bishop 3, rook 5, queen 9): White ${p.material.w}, Black ${p.material.b}.`,
     `Pieces attacked and not defended - White: ${list(hangingText(p.hanging.w))}; Black: ${list(hangingText(p.hanging.b))}.`,
   ];
+  if (p.strategy) lines.push(...strategyLines(p.strategy));
   if (p.move) {
     lines.push(`Move in question: ${p.move.san}${p.winBefore !== undefined ? ` (the player's winning chances went from ${pct(p.winBefore)} to ${pct(p.winAfter)})` : ''}.`);
     if (p.best) lines.push(`Engine's best move before it: ${p.best.san}${p.pvSan.length ? `, line: ${p.pvSan.join(' ')}` : ''}.`);
@@ -211,6 +243,71 @@ function hangingOf(chess, color) {
 
 const winOf = (line) => winPct(line && line.mate !== undefined && line.mate !== null ? { mate: line.mate } : { scoreCp: line && Number.isFinite(line.scoreCp) ? line.scoreCp : 0 });
 
+// ================================================================ S2 strategy facts (no engine)
+
+const FILES = 'abcdefgh';
+
+/**
+ * Strategy facts from the position alone: per colour {castled: 'kingside'|'queenside'|null, canCastle, cover (0..3
+ * pawns in front of a castled king, else null), home (knights/bishops still on the back rank), islands, doubled
+ * [file letters], isolated [squares], passed [squares], bishopPair, halfOpen [file letters: none of my pawns, some of
+ * theirs], centre [d/e files holding a pawn of mine], rooks}, and open [files without any pawn].
+ */
+export function strategyFacts(fen) {
+  const chess = newChess(fen);
+  const rights = String(chess.fen().split(' ')[2] || '-');
+  const board = chess.board();
+  const pawns = { w: [], b: [] }; // {file index, rank number}
+  const pieces = { w: [], b: [] };
+  board.forEach((row) => row.forEach((p) => {
+    if (!p) return;
+    const f = FILES.indexOf(p.square[0]);
+    const r = Number(p.square[1]);
+    if (p.type === 'p') pawns[p.color].push({ f, r, sq: p.square });
+    pieces[p.color].push({ type: p.type, f, r, sq: p.square });
+  }));
+  const out = {};
+  for (const c of ['w', 'b']) {
+    const o = other(c);
+    const own = pawns[c];
+    const filesOwn = new Set(own.map((x) => x.f));
+    const filesEnemy = new Set(pawns[o].map((x) => x.f));
+    const home = c === 'w' ? 1 : 8;
+    const king = pieces[c].find((x) => x.type === 'k');
+    let castled = null;
+    let cover = null;
+    if (king && king.r === home && king.f >= 6) castled = 'kingside';
+    else if (king && king.r === home && king.f <= 2) castled = 'queenside';
+    if (castled) {
+      const fs = castled === 'kingside' ? [5, 6, 7] : [0, 1, 2];
+      const ranks = c === 'w' ? [2, 3] : [7, 6];
+      cover = fs.filter((f) => own.some((x) => x.f === f && ranks.includes(x.r))).length;
+    }
+    let islands = 0;
+    for (let f = 0; f < 8; f += 1) if (filesOwn.has(f) && !filesOwn.has(f - 1)) islands += 1;
+    const dir = c === 'w' ? 1 : -1;
+    const doubled = [...filesOwn].filter((f) => own.filter((x) => x.f === f).length > 1).sort().map((f) => FILES[f]);
+    const isolated = own.filter((x) => !filesOwn.has(x.f - 1) && !filesOwn.has(x.f + 1)).map((x) => x.sq).sort();
+    const passed = own.filter((x) => !pawns[o].some((e) => Math.abs(e.f - x.f) <= 1 && (e.r - x.r) * dir > 0)).map((x) => x.sq).sort();
+    out[c] = {
+      castled,
+      canCastle: c === 'w' ? /[KQ]/.test(rights) : /[kq]/.test(rights),
+      cover,
+      home: pieces[c].filter((x) => (x.type === 'n' || x.type === 'b') && x.r === home).length,
+      islands,
+      doubled,
+      isolated,
+      passed,
+      bishopPair: pieces[c].filter((x) => x.type === 'b').length >= 2,
+      halfOpen: [...FILES].filter((_, f) => !filesOwn.has(f) && filesEnemy.has(f)),
+      centre: [3, 4].filter((f) => filesOwn.has(f)).map((f) => FILES[f]),
+      rooks: pieces[c].filter((x) => x.type === 'r').length,
+    };
+  }
+  out.open = [...FILES].filter((_, f) => !pawns.w.some((x) => x.f === f) && !pawns.b.some((x) => x.f === f));
+  return out;
+}
+
 // ================================================================ K2 fact packet
 
 /**
@@ -234,6 +331,7 @@ export async function factPacket(engine, fen, { userColor = 'w', moveUci, before
     material: { w: c.m.w, b: c.m.b, diff: c.m.w - c.m.b },
     hanging: { w: hangingOf(chess, 'w'), b: hangingOf(chess, 'b') },
     phase: phaseOf(chess),
+    strategy: strategyFacts(chess.fen()),
   };
   const analyse = async (f) => {
     if (new Chess(f).isGameOver()) return null;
@@ -260,6 +358,7 @@ export async function factPacket(engine, fen, { userColor = 'w', moveUci, before
   const before = newChess(beforeFen);
   const bc = playUci(before, moveUci); // throws when illegal
   packet.move = { san: bc.san, uci: moveUci };
+  packet.beforeFen = new Chess(beforeFen).fen();
   packet.hangingBefore = { w: hangingOf(newChess(beforeFen), 'w'), b: hangingOf(newChess(beforeFen), 'b') };
   const mover = colorOfFen(beforeFen);
   const topBefore = await analyse(beforeFen);
@@ -388,16 +487,31 @@ function coverCount(chess, color, kingside) {
 // ================================================================ K3 validation
 
 /**
- * Validates a parsed Claude answer against the position. Returns {text, highlights, arrows} or null (unusable).
- * Invalid visuals are dropped one by one; lists are cut to 3 highlights / 2 arrows; text over 320 characters is
- * shortened at the last sentence (else word) end. opts.allowFrom: extra squares an arrow may start on (squares of
- * the facts' moves, e.g. the PV's pieces).
+ * Validates a parsed Claude answer against the position. Returns null (unusable) or
+ *  - a two-part plan {strategy, tactics, text (= strategy), highlights, arrows} when the answer has `strategy` /
+ *    `tactics` (both required, each <= 220 characters), or
+ *  - {text, highlights, arrows} for a single-text answer (why-move, why-puzzle, and old saved / cached plans).
+ * Invalid visuals are dropped one by one; lists are cut to 3 highlights / 2 arrows; over-long texts are shortened at
+ * the last sentence (else word) end. opts.allowFrom: extra squares an arrow may start on (squares of the facts' moves).
  */
 export function validateAnswer(json, fen, opts = {}) {
   if (!json || typeof json !== 'object' || Array.isArray(json)) return null;
-  let text = typeof json.text === 'string' ? json.text.replace(/\s+/g, ' ').trim() : '';
-  if (!text) return null;
-  if (text.length > MAX_TEXT) text = shorten(text);
+  const clean = (v, max) => {
+    const t = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
+    return t.length > max ? shorten(t, max) : t;
+  };
+  const twoPart = json.strategy !== undefined || json.tactics !== undefined;
+  let strategy = '';
+  let tactics = '';
+  let text = '';
+  if (twoPart) {
+    strategy = clean(json.strategy, MAX_PART);
+    tactics = clean(json.tactics, MAX_PART);
+    if (!strategy || !tactics) return null;
+  } else {
+    text = clean(json.text, MAX_TEXT);
+    if (!text) return null;
+  }
   let chess;
   try { chess = newChess(fen); } catch (_) { return null; }
   const allow = new Set(opts.allowFrom || []);
@@ -418,40 +532,121 @@ export function validateAnswer(json, fen, opts = {}) {
     arrows.push({ from: a.from, to: a.to });
     if (arrows.length === MAX_ARROWS) break;
   }
-  return { text, highlights, arrows };
+  return twoPart ? { strategy, tactics, text: strategy, highlights, arrows } : { text, highlights, arrows };
 }
 
-function shorten(text) {
-  const cut = text.slice(0, MAX_TEXT);
+/** A plan answer in the two-part shape: an old single-text answer becomes the big plan, with no tactics part. */
+export function asPlan(res) {
+  if (!res) return res;
+  if (typeof res.strategy === 'string' && typeof res.tactics === 'string') return { ...res, text: res.strategy };
+  return { ...res, strategy: res.text, tactics: '' };
+}
+
+function shorten(text, max = MAX_TEXT) {
+  const cut = text.slice(0, max);
   const s = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '), /[.!?]$/.test(cut) ? cut.length - 1 : -1);
   if (s >= 60) return cut.slice(0, s + 1);
-  const w = cut.lastIndexOf(' ', MAX_TEXT - 1);
-  return `${cut.slice(0, w > 40 ? w : MAX_TEXT - 1).replace(/[\s,;:]+$/, '')}…`;
+  const w = cut.lastIndexOf(' ', max - 1);
+  return `${cut.slice(0, w > 40 ? w : max - 1).replace(/[\s,;:]+$/, '')}…`;
 }
 
-// ================================================================ K5 fallback (engine facts only)
+// ================================================================ S4 plain-words moves
 
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
+ * A chess.js verbose move in plain words with the notation in brackets, e.g. "take the pawn on d5 with your queen,
+ * giving check (Qxd5+)". poss: 'your' | 'their' (whose piece moves). form 'imp' = "take ...", 'ing' = "taking ...".
+ */
+export function plainMoveOf(mv, poss = 'your', form = 'imp') {
+  const ing = form === 'ing';
+  const verb = (imp, g) => (ing ? g : imp);
+  const piece = PIECE_NAME[mv.piece];
+  let core;
+  if (mv.flags.includes('k')) core = `${verb('castle', 'castling')} kingside`;
+  else if (mv.flags.includes('q')) core = `${verb('castle', 'castling')} queenside`;
+  else if (mv.flags.includes('e')) core = `${verb('take', 'taking')} the pawn on ${mv.to[0]}${mv.from[1]} with ${poss} pawn, en passant`;
+  else if (mv.captured) core = `${verb('take', 'taking')} the ${PIECE_NAME[mv.captured]} on ${mv.to} with ${poss} ${piece}`;
+  else core = `${verb('move', 'moving')} ${poss} ${piece} from ${mv.from} to ${mv.to}`;
+  if (mv.promotion) core += ` and ${verb('promote', 'promoting')} to a ${PIECE_NAME[mv.promotion]}`;
+  let tail = '';
+  if (/#$/.test(mv.san)) tail = ', checkmate';
+  else if (/\+$/.test(mv.san)) tail = ', giving check';
+  return `${core}${tail} (${mv.san})`;
+}
+
+/** plainMoveOf for a UCI move played from `fen`; falls back to the bare notation when it cannot be replayed. */
+function plainUci(fen, uci, poss, form) {
+  try {
+    const mv = playUci(new Chess(fen), uci);
+    return plainMoveOf(mv, poss, form);
+  } catch (_) { return uci; }
+}
+
+// ================================================================ K5 fallback (engine facts only)
+
+/**
  * Engine-only text for kind 'plan' | 'why-move' | 'why-puzzle'. Built from the packet alone, so it is always
- * correct. extra: {trigger, themes, solutionSan}. Returns {text, highlights, arrows, fallback:true}.
+ * correct. extra: {trigger, themes, solutionSan}. Returns {text, highlights, arrows, fallback:true}; a plan also
+ * has {strategy, tactics} (text = strategy).
  */
 export function fallback(kind, packet, extra = {}) {
-  const make = (text, highlights = [], arrows = []) => ({
+  const make = (text, highlights = [], arrows = [], more = {}) => ({
     text,
+    ...more,
     highlights: highlights.filter((h, i) => highlights.findIndex((x) => x.square === h.square) === i).slice(0, MAX_HIGHLIGHTS),
     arrows: arrows.slice(0, MAX_ARROWS),
     fallback: true,
   });
-  if (kind === 'why-puzzle') {
-    const sol = extra.solutionSan || [];
-    const themes = (extra.themes || []).filter(Boolean);
-    const t = sol.length ? `The solution is ${sol.join(' ')}.` : 'Look for the forcing moves: checks, captures and threats.';
-    return make(`${t}${themes.length ? ` The idea: ${themes.join(', ')}.` : ''}`);
-  }
+  if (kind === 'why-puzzle') return puzzleFallback(packet, extra, make);
   if (kind === 'why-move' && packet.move) return whyMoveFallback(packet, make);
   return planFallback(packet, extra, make);
+}
+
+function puzzleFallback(p, extra, make) {
+  const sol = extra.solutionSan || [];
+  const themes = (extra.themes || []).filter(Boolean);
+  let lead = 'Look for the forcing moves: checks, captures and threats.';
+  if (sol.length) {
+    lead = `The solution is ${sol.join(' ')}.`;
+    try {
+      const c = new Chess(p.fen);
+      const first = c.turn();
+      const parts = sol.slice(0, 3).map((san, i) => {
+        const mover = c.turn();
+        const mv = c.move(san);
+        const poss = mover === (p.userColor || first) ? 'your' : 'their';
+        return `${i === 0 ? 'Start by' : mover === (p.userColor || first) ? 'Then keep going by' : 'They answer by'} ${plainMoveOf(mv, poss, 'ing')}`;
+      });
+      lead = `${parts.join('. ')}.`;
+    } catch (_) { /* keep the bare list */ }
+  }
+  return make(`${lead}${themes.length ? ` The idea: ${themes.join(', ')}.` : ''}`);
+}
+
+const FILE_WORD = (f) => `${f}-file`;
+
+/** Big plan sentences from the strategy facts of the user's side, most useful first. */
+function strategySentences(p) {
+  const st = p.strategy;
+  if (!st) return [];
+  const me = p.userColor;
+  const mine = st[me];
+  const theirs = st[other(me)];
+  const out = [];
+  if (p.phase !== 'endgame' && !mine.castled && mine.canCastle) out.push('Castle soon — your king is still in the centre.');
+  else if (p.phase !== 'endgame' && !mine.castled && !mine.canCastle) out.push('Your king cannot castle any more: keep it covered and connect your rooks.');
+  const openFile = st.open && st.open[0];
+  if (openFile && mine.rooks) out.push(`Your rook belongs on the open ${FILE_WORD(openFile)}.`);
+  else if (mine.halfOpen.length && mine.rooks) out.push(`Put a rook on the half-open ${FILE_WORD(mine.halfOpen[0])}: it points at their pawn.`);
+  if (mine.passed.length) out.push(`Support your passed pawn on ${mine.passed[0]} and push it.`);
+  if (theirs.passed.length) out.push(`Stop their passed pawn on ${theirs.passed[0]}.`);
+  if (theirs.isolated.length) out.push(`Their isolated pawn on ${theirs.isolated[0]} is a long-term target.`);
+  else if (theirs.doubled.length) out.push(`Their doubled pawns on the ${FILE_WORD(theirs.doubled[0])} are weak: aim at them.`);
+  if (mine.isolated.length) out.push(`Keep your isolated pawn on ${mine.isolated[0]} protected.`);
+  if (mine.bishopPair && !theirs.bishopPair) out.push('You have both bishops: open the position and keep them.');
+  if (p.phase === 'middlegame' && mine.home > 0) out.push(`Develop your ${mine.home} minor piece${mine.home === 1 ? '' : 's'} still at home.`);
+  return out;
 }
 
 function planFallback(p, extra, make) {
@@ -460,30 +655,41 @@ function planFallback(p, extra, make) {
   const theirs = p.hanging[other(me)] || [];
   const diff = (me === 'w' ? 1 : -1) * p.material.diff;
   const hl = [];
+  // ---- big plan: phase rule + strategy facts
   let body;
   if (extra.trigger === 'king-cover') {
-    body = 'keep your king safe: do not push the pawns in front of it any further, and trade off the pieces that attack it.';
+    body = 'Keep your king safe: do not push the pawns in front of it any further, and trade off the pieces that attack it.';
   } else if (p.phase === 'opening') {
-    body = 'develop your knights and bishops, castle, and fight for the centre.';
+    body = 'Develop your knights and bishops, castle, and fight for the centre.';
     (me === 'w' ? ['d4', 'e4'] : ['d5', 'e5']).forEach((sq) => hl.push({ square: sq, tone: 'key' }));
   } else if (p.phase === 'endgame') {
-    body = 'bring your king to the middle and push your passed pawns.';
+    body = 'Bring your king to the middle and push your passed pawns.';
   } else {
-    body = 'bring every piece into play, keep your king safe, and look for loose enemy pieces.';
+    body = 'Bring every piece into play, keep your king safe, and look for loose enemy pieces.';
   }
-  let extraSentence = '';
+  const parts = [body];
+  const trade = diff >= 3 ? 'You are ahead in material, so trade pieces.' : diff <= -3 ? 'You are behind in material, so keep pieces on and look for tricks.' : '';
+  if (trade) parts.push(trade);
+  for (const sentence of strategySentences(p)) {
+    if (`${parts.join(' ')} ${sentence}`.length <= MAX_PART) parts.push(sentence);
+  }
+  const strategy = parts.join(' ');
+  // ---- right now: what is attacked, what can be won, mate; else nothing urgent
+  const tac = [];
+  const arrows = [];
+  if (p.mate > 0 && p.side === me) tac.push(`You have a forced checkmate in ${p.mate}: look at every check and capture.`);
+  else if (p.mate > 0) tac.push(`${NAME[p.side]} threatens checkmate in ${p.mate}: look at every check against your king.`);
   if (mine.length) {
-    extraSentence = ` First, protect your ${mine[0].piece} on ${mine[0].square}.`;
+    tac.push(`Your ${mine[0].piece} on ${mine[0].square} is attacked and not defended: protect it or move it first.`);
     hl.unshift({ square: mine[0].square, tone: 'weak' });
-  } else if (theirs.length) {
-    extraSentence = ` Their ${theirs[0].piece} on ${theirs[0].square} is undefended: attack it.`;
-    hl.unshift({ square: theirs[0].square, tone: 'target' });
-  } else if (diff >= 3) {
-    extraSentence = ' You are ahead in material, so trade pieces.';
-  } else if (diff <= -3) {
-    extraSentence = ' You are behind in material, so keep pieces on and look for tricks.';
   }
-  return make(`Your plan: ${body}${extraSentence}`, hl);
+  if (theirs.length) {
+    const cmv = p.side === me ? captureMove(p.fen, theirs[0].square) : null;
+    tac.push(`Their ${theirs[0].piece} on ${theirs[0].square} is undefended${cmv ? `: you can ${plainMoveOf(cmv, 'your')}` : ': attack it'}.`);
+    if (!mine.length) hl.unshift({ square: theirs[0].square, tone: 'target' });
+  }
+  const tactics = tac.length ? tac.join(' ') : 'Nothing urgent — follow the big plan.';
+  return make(strategy, hl, arrows, { strategy, tactics });
 }
 
 function whyMoveFallback(p, make) {
@@ -492,37 +698,44 @@ function whyMoveFallback(p, make) {
   const moverName = mover === me ? 'you' : NAME[mover];
   const oppName = NAME[p.side];
   const reply = p.reply || null;
+  const poss = mover === me ? 'your' : 'their';
+  const oppPoss = mover === me ? 'their' : 'your';
   const arrowOf = (m) => (m && m.uci ? [{ from: m.uci.slice(0, 2), to: m.uci.slice(2, 4) }] : []);
+  // the move in question in plain words ("moving your knight from c3 to b5 (Nb5)")
+  const mv = p.beforeFen ? plainUci(p.beforeFen, p.move.uci, poss, 'ing') : `this move (${p.move.san})`;
+  const best = p.best ? (p.beforeFen ? plainUci(p.beforeFen, p.best.uci, poss, 'ing') : `${p.best.san}`) : '';
 
   // 1. the opponent now has a forced mate
   if (p.mate > 0 && reply) {
-    return make(`After this, ${oppName} has mate in ${p.mate} (${reply.pvSan[0]} …).`, [], arrowOf(reply));
+    const first = plainUci(p.fen, reply.uci, oppPoss === 'their' ? 'their' : 'your', 'imp');
+    return make(`After this, ${oppName} has mate in ${p.mate}. It starts with: ${oppName} can ${first}.`, [], arrowOf(reply));
   }
-  if (p.mate === 0) return make(`${p.move.san} is checkmate.`);
+  if (p.mate === 0) return make(`${cap(mv)} is checkmate.`);
   // 2. material is lost and not won back
   const loss = lostPiece(p);
   if (loss) {
-    return make(`This loses a ${loss.piece}: after ${loss.san} ${mover === me ? 'you cannot' : `${NAME[mover]} cannot`} win it back.`, [{ square: loss.square, tone: 'weak' }], arrowOf(reply));
+    const take = plainUci(p.fen, loss.uci, oppPoss, 'imp');
+    return make(`This loses a ${loss.piece}: ${oppName} can ${take}, and ${mover === me ? 'you cannot' : `${NAME[mover]} cannot`} win it back.`, [{ square: loss.square, tone: 'weak' }], arrowOf(reply));
   }
   // 3. a piece of the mover became undefended
   const was = new Set(((p.hangingBefore || {})[mover] || []).map((h) => h.square));
   const newly = (p.hanging[mover] || []).filter((h) => !was.has(h.square));
   for (const h of newly) {
-    const cap1 = captureSan(p.fen, h.square);
-    if (cap1) {
-      return make(`${p.move.san} leaves ${mover === me ? 'your' : `${NAME[mover]}'s`} ${h.piece} on ${h.square} undefended: ${oppName} can play ${cap1}.`, [{ square: h.square, tone: 'weak' }], arrowOf(reply));
+    const cmv = captureMove(p.fen, h.square);
+    if (cmv) {
+      return make(`${cap(mv)} leaves ${mover === me ? 'your' : `${NAME[mover]}'s`} ${h.piece} on ${h.square} undefended: ${oppName} can ${plainMoveOf(cmv, oppPoss)}.`, [{ square: h.square, tone: 'weak' }], arrowOf(reply));
     }
   }
   // 4. judge by the engine's numbers
   if (p.best && p.best.uci === p.move.uci) {
-    return make(`${p.move.san} is the engine's top choice here. Good move.`, [], []);
+    return make(`${cap(mv)} is the engine's top choice here. Good move.`, [], []);
   }
   const drop = p.winBefore !== undefined && p.winAfter !== undefined ? p.winBefore - p.winAfter : 0;
   if (p.best && drop >= 10) {
-    return make(`${p.move.san} lowers ${moverName === 'you' ? 'your' : `${moverName}'s`} winning chances from ${Math.round(p.winBefore)}% to ${Math.round(p.winAfter)}%. The engine prefers ${p.best.san}.`, [], arrowOf(p.best));
+    return make(`${cap(mv)} lowers ${moverName === 'you' ? 'your' : `${moverName}'s`} winning chances from ${Math.round(p.winBefore)}% to ${Math.round(p.winAfter)}%. The engine prefers ${best}.`, [], arrowOf(p.best));
   }
-  if (p.best) return make(`${p.move.san} is fine. The engine slightly prefers ${p.best.san}.`, [], arrowOf(p.best));
-  return make(`${p.move.san} is playable.`);
+  if (p.best) return make(`${cap(mv)} is fine. The engine slightly prefers ${best}.`, [], arrowOf(p.best));
+  return make(`${cap(mv)} is playable.`);
 }
 
 /** The best piece the opponent wins with its reply that the mover cannot win back (within the engine line). */
@@ -541,14 +754,15 @@ function lostPiece(p) {
   const net = (after[mover] - before[mover]) - (after[other(mover)] - before[other(mover)]);
   if (k < 2 && !c.isCheckmate()) return null; // no recapture info: do not claim
   if (net > -2) return null;
-  return { piece: PIECE_NAME[mv.captured], san: mv.san, square: mv.to };
+  return { piece: PIECE_NAME[mv.captured], uci: reply.pvUci[0], square: mv.to };
 }
 
-function captureSan(fen, square) {
+/** The cheapest capture of the piece on `square` for the side to move in `fen` (chess.js verbose move), or null. */
+function captureMove(fen, square) {
   const c = new Chess(fen);
   const caps = c.moves({ verbose: true }).filter((m) => m.to === square && m.captured);
   caps.sort((a, b) => VALUE[a.piece] - VALUE[b.piece]);
-  return caps.length ? caps[0].san : null;
+  return caps.length ? caps[0] : null;
 }
 
 // ================================================================ K4 Coach: cache, cap, errors
@@ -603,7 +817,8 @@ export class Coach {
     return Array.isArray(l) ? l.filter((e) => Array.isArray(e) && typeof e[0] === 'string' && e[1] && typeof e[1].text === 'string') : [];
   }
 
-  static cacheKey(kind, packet) { return `${kind}|${packet.fen}|${(packet.move && packet.move.uci) || ''}`; }
+  // plans carry a version: answers cached before M5b have one text only, and must not block a new two-part answer
+  static cacheKey(kind, packet) { return `${kind === 'plan' ? `plan${PLAN_VERSION}` : kind}|${packet.fen}|${(packet.move && packet.move.uci) || ''}`; }
 
   _cacheGet(key) {
     const l = this._cacheList();
@@ -639,7 +854,7 @@ export class Coach {
     // storage is untrusted (older versions, hand edits): re-validate before anything is drawn (K3)
     const hit = cached && validateAnswer(cached, packet.fen, { allowFrom: allowFromSquares(packet) });
     if (cached && !hit) this._cacheDrop(key);
-    if (hit) return { ...hit, fallback: false };
+    if (hit) return { ...(kind === 'plan' ? asPlan(hit) : hit), fallback: false };
     if (!this.ask) return fb('no-claude');
     if (this.denied) return fb('denied');
     if (this._state().calls >= DAILY_CAP) return fb('cap', NOTICE_CAP);
@@ -662,8 +877,8 @@ export class Coach {
     if (typeof raw === 'string') { try { json = parseJsonText(raw); } catch (_) { return fb('bad-answer'); } }
     const ok = validateAnswer(json, packet.fen, { allowFrom: allowFromSquares(packet) });
     if (!ok) return fb('bad-answer');
-    this._cachePut(key, ok);
-    return { ...ok, fallback: false };
+    this._cachePut(key, ok); // as validated: an old-shape answer stays valid when read back
+    return { ...(kind === 'plan' ? asPlan(ok) : ok), fallback: false };
   }
 }
 

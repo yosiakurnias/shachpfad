@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test';
 import { Chess } from '../../app/vendor/chess.js';
 import {
+  strategyFacts, strategyLines, asPlan, plainMoveOf, PLAN_VERSION, MAX_PART,
   factPacket, keyMoment, afterPlan, buildPrompt, validateAnswer, fallback, Coach, makeAsk, parseJsonText,
   DAILY_CAP, CACHE_MAX, CACHE_KEY, STORE_KEY, NOTICE_CAP, NOTICE_RATE, PLAN_SPACING,
 } from '../../app/coach.js';
@@ -59,6 +60,9 @@ function memStore(init = {}) {
 }
 
 const GOOD = { text: 'Your knight is hanging, so defend it first.', highlights: [{ square: 'e4', tone: 'weak' }], arrows: [{ from: 'e2', to: 'e4' }] };
+// M5b: a plan answer has two parts (text mirrors the big plan)
+const PLAN_GOOD = { strategy: 'Castle, then bring your rooks to the centre.', tactics: 'Nothing urgent — follow the big plan.', highlights: [{ square: 'e4', tone: 'weak' }], arrows: [{ from: 'e2', to: 'e4' }] };
+const PLAN_GOOD_V = { ...PLAN_GOOD, text: PLAN_GOOD.strategy };
 const T0 = new Date(2026, 11, 3, 10, 0, 0).getTime(); // local 3 Dec 2026 10:00
 const DAY = 24 * 3600 * 1000;
 
@@ -291,15 +295,18 @@ test('K2 prompt: instructions, facts, JSON format; beginner level; only-the-fact
   expect(s).toContain('"highlights"');
   expect(s).toContain('"arrows"');
   expect(s).toMatch(/at most 320 characters/);
+  expect(s).toMatch(/plain words first/); // S4: no bare notation
   expect(s).toMatch(/JSON/);
 });
 
 test('K2 prompt: plan asks for "Your plan:" and the trigger; puzzle carries themes and solution', () => {
   const p = { fen: START, side: 'w', userColor: 'w', best: { san: 'e4', uci: 'e2e4' }, pvSan: ['e4', 'e5'], winAfter: 52, material: { w: 39, b: 39, diff: 0 }, hanging: { w: [], b: [] }, phase: 'opening' };
   const plan = buildPrompt('plan', p, { why: 'The queens are off — this is an endgame now.' });
-  expect(plan).toContain('Your plan: ');
+  expect(plan).toContain('Give the player a PLAN in two parts');
+  expect(plan).toContain('"strategy"');
+  expect(plan).toContain('"tactics"');
   expect(plan).toContain('Why the plan is asked now: The queens are off');
-  expect(plan).toContain('castle, then push f4-f5'); // the concrete example in the task text
+  expect(plan).toContain('Nothing urgent — follow the big plan.'); // the wording for a quiet position
   expect(plan).not.toContain('Move in question');
   const pz = buildPrompt('why-puzzle', p, { themes: ['fork', 'short'], solutionSan: ['Nxe5', 'Qxe5'] });
   expect(pz).toContain('Puzzle themes: fork, short.');
@@ -388,9 +395,9 @@ function makeCoach(ask, { storage = memStore(), t = { now: T0 } } = {}) {
 
 test('K4 request: Claude answer is validated, returned, and the prompt carries the facts', async () => {
   const prompts = [];
-  const { coach } = makeCoach(async (prompt) => { prompts.push(prompt); return GOOD; });
+  const { coach } = makeCoach(async (prompt) => { prompts.push(prompt); return PLAN_GOOD; });
   const r = await coach.request('plan', PACKET);
-  expect(r).toEqual({ ...GOOD, fallback: false });
+  expect(r).toEqual({ ...PLAN_GOOD_V, fallback: false });
   expect(r.reason).toBeUndefined();
   expect(prompts).toHaveLength(1);
   expect(prompts[0]).toContain(START);
@@ -399,7 +406,7 @@ test('K4 request: Claude answer is validated, returned, and the prompt carries t
 
 test('K4 cache: same (kind, FEN, move) never costs twice; a different kind, FEN or move does', async () => {
   let n = 0;
-  const { coach } = makeCoach(async () => { n += 1; return GOOD; });
+  const { coach } = makeCoach(async () => { n += 1; return PLAN_GOOD; });
   const a = await coach.request('plan', PACKET);
   const b = await coach.request('plan', PACKET);
   expect(n).toBe(1);
@@ -410,14 +417,14 @@ test('K4 cache: same (kind, FEN, move) never costs twice; a different kind, FEN 
   await coach.request('plan', { ...PACKET, move: { san: 'e4', uci: 'e2e4' } }); // other move
   expect(n).toBe(4);
   // the cache survives a restart (same storage), a fallback is never cached
-  const c2 = new Coach({ ask: async () => { n += 1; return GOOD; }, storage: coach.storage, now: () => T0 });
+  const c2 = new Coach({ ask: async () => { n += 1; return PLAN_GOOD; }, storage: coach.storage, now: () => T0 });
   await c2.request('plan', PACKET);
   expect(n).toBe(4);
 });
 
 test('K4 cache hit works even without Claude (storage only) and does not count', async () => {
   const st = memStore();
-  const first = new Coach({ ask: async () => GOOD, storage: st, now: () => T0 });
+  const first = new Coach({ ask: async () => PLAN_GOOD, storage: st, now: () => T0 });
   await first.request('plan', PACKET);
   const none = new Coach({ ask: null, storage: st, now: () => T0 });
   const r = await none.request('plan', PACKET);
@@ -436,7 +443,8 @@ test('K3/K4 a cache hit is re-validated: invented visuals from storage are dropp
   const coach = new Coach({ ask: async () => { n += 1; return GOOD; }, storage: st, now: () => T0 });
   const r = await coach.request('plan', PACKET);
   expect(n).toBe(0); // still a hit
-  expect(r).toEqual({ text: 'Cached plan.', highlights: [{ square: 'd4', tone: 'target' }], arrows: [{ from: 'g1', to: 'f3' }], fallback: false });
+  // an old single-text plan under the current key still renders: its text is the big plan
+  expect(r).toEqual({ text: 'Cached plan.', strategy: 'Cached plan.', tactics: '', highlights: [{ square: 'd4', tone: 'target' }], arrows: [{ from: 'g1', to: 'f3' }], fallback: false });
   expect(coach.callsToday()).toBe(0);
 });
 
@@ -445,13 +453,13 @@ test('K3/K4 a cache entry without usable text is a miss: it is removed and ask i
   const key = Coach.cacheKey('plan', PACKET);
   const other = Coach.cacheKey('plan', packetFor(A_NB5));
   const st = memStore({ [CACHE_KEY]: [[key, { text: '   ', highlights: [{ square: 'e4', tone: 'key' }] }], [other, GOOD]] });
-  const coach = new Coach({ ask: async () => { n += 1; return GOOD; }, storage: st, now: () => T0 });
+  const coach = new Coach({ ask: async () => { n += 1; return PLAN_GOOD; }, storage: st, now: () => T0 });
   const r = await coach.request('plan', PACKET);
   expect(n).toBe(1);
-  expect(r).toEqual({ ...GOOD, fallback: false });
+  expect(r).toEqual({ ...PLAN_GOOD_V, fallback: false });
   const list = st.m.get(CACHE_KEY);
   expect(list.map((e) => e[0]).sort()).toEqual([key, other].sort());
-  expect(list.find((e) => e[0] === key)[1].text).toBe(GOOD.text); // the bad entry was replaced by the fresh answer
+  expect(list.find((e) => e[0] === key)[1].strategy).toBe(PLAN_GOOD.strategy); // the bad entry was replaced by the fresh answer
   // and when Claude is not available the bad entry is still gone and the caller gets a fallback
   const st2 = memStore({ [CACHE_KEY]: [[key, { text: '', arrows: [] }], [other, GOOD]] });
   const none = new Coach({ ask: null, storage: st2, now: () => T0 });
@@ -463,7 +471,8 @@ test('K3/K4 a cache entry without usable text is a miss: it is removed and ask i
 test('K4 cache LRU: oldest untouched entry is evicted, a touched one survives', async () => {
   const st = memStore();
   const seed = [];
-  const mk = (i) => [`plan|${START}|m${i}`, { text: `t${i}`, highlights: [], arrows: [] }];
+  const keyOf = (i) => Coach.cacheKey('plan', { ...PACKET, move: { san: 'm', uci: `m${i}` } });
+  const mk = (i) => [keyOf(i), { text: `t${i}`, highlights: [], arrows: [] }];
   for (let i = 0; i < CACHE_MAX; i += 1) seed.push(mk(i));
   st.save(CACHE_KEY, seed);
   let n = 0;
@@ -474,9 +483,9 @@ test('K4 cache LRU: oldest untouched entry is evicted, a touched one survives', 
   await coach.request('plan', pk(1000)); // new entry, evicts the oldest untouched (m1)
   const keys = st.load(CACHE_KEY, []).map((e) => e[0]);
   expect(keys).toHaveLength(CACHE_MAX);
-  expect(keys).toContain(`plan|${START}|m0`);
-  expect(keys).not.toContain(`plan|${START}|m1`);
-  expect(keys[keys.length - 1]).toBe(`plan|${START}|m1000`);
+  expect(keys).toContain(keyOf(0));
+  expect(keys).not.toContain(keyOf(1));
+  expect(keys[keys.length - 1]).toBe(keyOf(1000));
   expect(n).toBe(1);
   await coach.request('plan', pk(1)); // evicted -> asks again
   expect(n).toBe(2);
@@ -617,7 +626,8 @@ test('K4 a plan request passes extra (why / trigger) to the prompt and the fallb
   const { coach } = makeCoach(async (prompt) => { seen.push(prompt); throw Object.assign(new Error('x'), { code: 'rate_limited' }); });
   const r = await coach.request('plan', { ...PACKET, phase: 'middlegame' }, { extra: { why: 'A pawn moved.', trigger: 'king-cover' } });
   expect(seen[0]).toContain('Why the plan is asked now: A pawn moved.');
-  expect(r.text).toMatch(/keep your king safe/);
+  expect(r.strategy).toMatch(/Keep your king safe/);
+  expect(r.text).toBe(r.strategy);
 });
 
 test('K4 request count is ask-calls only: cache hits and fallbacks are free', async () => {
@@ -635,7 +645,7 @@ test('K5 fallback: hanging pawn after a move (Nb5 leaves e4 undefended: Black ca
   const p = await factPacket(eng, A_NB5, { userColor: 'w', moveUci: 'c3b5', beforeFen: B_NB5 });
   const f = fallback('why-move', p);
   expect(f.fallback).toBe(true);
-  expect(f.text).toBe('Nb5 leaves your pawn on e4 undefended: Black can play Nxe4.');
+  expect(f.text).toBe('Moving your knight from c3 to b5 (Nb5) leaves your pawn on e4 undefended: Black can take the pawn on e4 with their knight (Nxe4).');
   expect(f.highlights).toEqual([{ square: 'e4', tone: 'weak' }]);
   expect(f.arrows).toEqual([{ from: 'f6', to: 'e4' }]);
   // and the same text arrives through Coach.request when there is no Claude
@@ -650,10 +660,10 @@ test('K5 fallback: mate threat (After this, Black has mate in 1/2)', async () =>
   });
   const p = await factPacket(eng, A_G4, { userColor: 'w', moveUci: 'g2g4', beforeFen: B_G4 });
   expect(p.mate).toBe(1);
-  expect(fallback('why-move', p).text).toBe('After this, Black has mate in 1 (Qh4# …).');
+  expect(fallback('why-move', p).text).toBe('After this, Black has mate in 1. It starts with: Black can move their queen from d8 to h4, checkmate (Qh4#).');
   // mate in 2 wording as in the spec (engine line starts with a check)
   const p2 = { ...p, mate: 2, reply: { san: 'Qh4+', uci: 'd8h4', pvSan: ['Qh4+', 'Kd1'], pvUci: ['d8h4', 'e1d1'] } };
-  expect(fallback('why-move', p2).text).toBe('After this, Black has mate in 2 (Qh4+ …).');
+  expect(fallback('why-move', p2).text).toBe('After this, Black has mate in 2. It starts with: Black can move their queen from d8 to h4, checkmate (Qh4#).'); // (the toy position is mated at once)
   expect(fallback('why-move', p2).arrows).toEqual([{ from: 'd8', to: 'h4' }]);
 });
 
@@ -664,7 +674,7 @@ test('K5 fallback: lost knight that cannot be won back', async () => {
   });
   const p = await factPacket(eng, A_ND4, { userColor: 'w', moveUci: 'f3d4', beforeFen: B_ND4 });
   const f = fallback('why-move', p);
-  expect(f.text).toBe('This loses a knight: after Nxd4 you cannot win it back.');
+  expect(f.text).toBe('This loses a knight: Black can take the knight on d4 with their knight (Nxd4), and you cannot win it back.');
   expect(f.highlights).toEqual([{ square: 'd4', tone: 'weak' }]);
 });
 
@@ -686,41 +696,45 @@ test('K5 fallback: best move / small slip / big drop wordings', async () => {
     [A_NB5]: { move: 'a7a6', san: 'a6', scoreCp: -20, pv: ['a7a6'] },
   }), A_NB5, { userColor: 'w', moveUci: 'c3b5', beforeFen: B_NB5 });
   expect(base.best.uci).toBe(base.move.uci);
-  expect(fallback('why-move', { ...base, hanging: { w: [], b: [] } }).text).toBe("Nb5 is the engine's top choice here. Good move.");
+  expect(fallback('why-move', { ...base, hanging: { w: [], b: [] } }).text).toBe("Moving your knight from c3 to b5 (Nb5) is the engine's top choice here. Good move.");
   const slip = { ...base, hanging: { w: [], b: [] }, best: { san: 'Bc4', uci: 'f1c4' }, winBefore: 55, winAfter: 52, reply: { san: 'a6', uci: 'a7a6', pvSan: ['a6'], pvUci: ['a7a6'] } };
-  expect(fallback('why-move', slip).text).toBe('Nb5 is fine. The engine slightly prefers Bc4.');
+  expect(fallback('why-move', slip).text).toBe('Moving your knight from c3 to b5 (Nb5) is fine. The engine slightly prefers moving your bishop from f1 to c4 (Bc4).');
   const drop = { ...slip, winBefore: 60, winAfter: 35 };
-  expect(fallback('why-move', drop).text).toBe('Nb5 lowers your winning chances from 60% to 35%. The engine prefers Bc4.');
+  expect(fallback('why-move', drop).text).toBe('Moving your knight from c3 to b5 (Nb5) lowers your winning chances from 60% to 35%. The engine prefers moving your bishop from f1 to c4 (Bc4).');
 });
 
 test('K5 fallback: phase plans (opening / middlegame / endgame) and loose pieces', () => {
   const mk = (phase, extra = {}) => ({ ...PACKET, phase, ...extra });
   const open = fallback('plan', mk('opening'));
-  expect(open.text).toBe('Your plan: develop your knights and bishops, castle, and fight for the centre.');
+  expect(open.strategy).toBe('Develop your knights and bishops, castle, and fight for the centre.');
+  expect(open.tactics).toBe('Nothing urgent — follow the big plan.');
+  expect(open.text).toBe(open.strategy);
   expect(open.highlights).toEqual([{ square: 'd4', tone: 'key' }, { square: 'e4', tone: 'key' }]);
   expect(fallback('plan', mk('opening', { userColor: 'b' })).highlights).toEqual([{ square: 'd5', tone: 'key' }, { square: 'e5', tone: 'key' }]);
-  expect(fallback('plan', mk('endgame')).text).toBe('Your plan: bring your king to the middle and push your passed pawns.');
-  expect(fallback('plan', mk('middlegame')).text).toMatch(/^Your plan: bring every piece into play/);
+  expect(fallback('plan', mk('endgame')).strategy).toBe('Bring your king to the middle and push your passed pawns.');
+  expect(fallback('plan', mk('middlegame')).strategy).toMatch(/^Bring every piece into play/);
   const loose = fallback('plan', mk('middlegame', { hanging: { w: [{ square: 'e4', piece: 'pawn' }], b: [] } }));
-  expect(loose.text).toMatch(/First, protect your pawn on e4\.$/);
+  expect(loose.tactics).toMatch(/Your pawn on e4 is attacked and not defended: protect it or move it first\.$/);
   expect(loose.highlights[0]).toEqual({ square: 'e4', tone: 'weak' });
   const target = fallback('plan', mk('middlegame', { hanging: { w: [], b: [{ square: 'd6', piece: 'knight' }] } }));
-  expect(target.text).toMatch(/Their knight on d6 is undefended: attack it\.$/);
+  expect(target.tactics).toMatch(/Their knight on d6 is undefended: attack it\.$/);
   expect(target.highlights[0]).toEqual({ square: 'd6', tone: 'target' });
-  expect(fallback('plan', mk('middlegame', { material: { w: 45, b: 39, diff: 6 } })).text).toMatch(/ahead in material, so trade pieces\.$/);
-  expect(fallback('plan', mk('middlegame', { material: { w: 45, b: 39, diff: 6 }, userColor: 'b' })).text).toMatch(/behind in material/);
-  expect(fallback('plan', mk('middlegame'), { trigger: 'king-cover' }).text).toMatch(/keep your king safe/);
+  expect(fallback('plan', mk('middlegame', { material: { w: 45, b: 39, diff: 6 } })).strategy).toMatch(/ahead in material, so trade pieces\.$/);
+  expect(fallback('plan', mk('middlegame', { material: { w: 45, b: 39, diff: 6 }, userColor: 'b' })).strategy).toMatch(/behind in material/);
+  expect(fallback('plan', mk('middlegame'), { trigger: 'king-cover' }).strategy).toMatch(/Keep your king safe/);
   // every fallback is flagged and within the visual limits
   for (const ph of ['opening', 'middlegame', 'endgame']) {
     const f = fallback('plan', mk(ph));
     expect(f.fallback).toBe(true);
-    expect(f.text.length).toBeLessThanOrEqual(320);
+    expect(f.strategy.length).toBeLessThanOrEqual(220);
+    expect(f.tactics.length).toBeLessThanOrEqual(220);
     expect(f.highlights.length).toBeLessThanOrEqual(3);
   }
 });
 
 test('K5 fallback: puzzle explanation from the solution and themes only', () => {
   const f = fallback('why-puzzle', PACKET, { themes: ['fork', 'short'], solutionSan: ['Nxe5', 'Qxe5'] });
+  // not playable from the start position: the plain list is kept, the themes are named
   expect(f.text).toBe('The solution is Nxe5 Qxe5. The idea: fork, short.');
   expect(f.fallback).toBe(true);
   expect(fallback('why-puzzle', PACKET, {}).text).toMatch(/checks, captures and threats/);
@@ -770,4 +784,192 @@ test('makeAsk: falls back to sample() + JSON parsing on a viewer without json();
   expect((await coach.request('plan', PACKET)).reason).toBe('denied');
   await coach.request('plan', packetFor(A_NB5));
   expect(n).toBe(1);
+});
+
+// ================================================================ M5b: strategy facts (S2)
+const one = (fen) => strategyFacts(fen);
+
+test('S2 strategy facts: castling state and the pawn cover of the king', () => {
+  const st = one('r4rk1/ppp2ppp/8/8/8/8/PP3PPP/R3K2R w KQ - 0 1');
+  expect(st.b).toMatchObject({ castled: 'kingside', canCastle: false, cover: 3 });
+  expect(st.w).toMatchObject({ castled: null, canCastle: true, cover: null });
+  const q = one('2kr4/pp3ppp/8/8/8/8/PPP2PPP/2KR4 w - - 0 1');
+  expect(q.w).toMatchObject({ castled: 'queenside', cover: 3 });
+  expect(one('6k1/5p1p/8/8/8/8/5PPP/6K1 w - - 0 1').b).toMatchObject({ castled: 'kingside', cover: 2 }); // g-pawn missing
+  expect(one('4k3/8/8/8/8/8/8/4K3 w - - 0 1').w).toMatchObject({ castled: null, canCastle: false });
+});
+
+test('S2 strategy facts: development counts minor pieces on the back rank', () => {
+  expect(one(START).w.home).toBe(4);
+  expect(one('rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R b KQkq - 1 1').w.home).toBe(3);
+  expect(one('r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1').w.home).toBe(1); // only the c1 bishop is still at home
+});
+
+test('S2 strategy facts: pawn islands, doubled, isolated and passed pawns', () => {
+  // white: a2 b2 | d4 d5? use explicit: pawns a2, c2, c3, e4, h2
+  const st = one('4k3/8/8/8/4P3/2P5/P1P4P/4K3 w - - 0 1');
+  expect(st.w.islands).toBe(4); // a | c | e | h
+  expect(st.w.doubled).toEqual(['c']);
+  expect(st.w.isolated).toEqual(['a2', 'c2', 'c3', 'e4', 'h2']);
+  expect(st.w.passed.sort()).toEqual(['a2', 'c2', 'c3', 'e4', 'h2']); // black has no pawns
+  const mix = one('4k3/p4p2/8/3P4/8/8/P4PP1/4K3 w - - 0 1');
+  expect(mix.w.passed).toEqual(['d5']); // nothing on c, d, e for Black
+  expect(mix.w.isolated).toEqual(['a2', 'd5']); // f2 and g2 protect each other
+  expect(mix.b.passed).toEqual([]); // a7 is blocked by a2, f7 faces f2/g2
+  expect(mix.b.isolated).toEqual(['a7', 'f7']);
+});
+
+test('S2 strategy facts: a pawn is not passed while an enemy pawn on its file or a neighbour file is ahead', () => {
+  const st = one('4k3/3p4/8/4P3/8/8/8/4K3 w - - 0 1'); // e5 vs d7: each is ahead of the other on a neighbouring file
+  expect(st.w.passed).toEqual([]);
+  expect(st.b.passed).toEqual([]);
+  const past = one('4k3/8/8/4P3/3p4/8/8/4K3 w - - 0 1'); // they have already passed each other
+  expect(past.w.passed).toEqual(['e5']);
+  expect(past.b.passed).toEqual(['d4']);
+});
+
+test('S2 strategy facts: open and half-open files, centre pawns, bishop pair', () => {
+  const st = one('r3k2r/pp3ppp/8/8/8/8/PP3PPP/R3K2R w KQkq - 0 1');
+  expect(st.open).toEqual(['c', 'd', 'e']);
+  expect(st.w.halfOpen).toEqual([]);
+  const half = one('4k3/3p4/8/8/8/8/PPP5/4K3 w - - 0 1');
+  expect(half.w.halfOpen).toEqual(['d']); // white has no d-pawn, black has one
+  expect(half.b.halfOpen).toEqual(['a', 'b', 'c']);
+  expect(half.open).toEqual(['e', 'f', 'g', 'h']);
+  expect(half.b.centre).toEqual(['d']);
+  expect(one(START).w.centre).toEqual(['d', 'e']);
+  expect(one('2b1kb2/8/8/8/8/8/8/2B1K3 w - - 0 1').b.bishopPair).toBe(true);
+  expect(one('2b1kb2/8/8/8/8/8/8/2B1K3 w - - 0 1').w.bishopPair).toBe(false);
+});
+
+test('S2 the packet carries the strategy facts and the prompt lines are short', async () => {
+  const eng = fakeEngine({ [START]: { move: 'e2e4', san: 'e4', scoreCp: 20, pv: ['e2e4'] } });
+  const p = await factPacket(eng, START, { userColor: 'w' });
+  expect(p.strategy.w.home).toBe(4);
+  expect(p.strategy.open).toEqual([]);
+  const prompt = buildPrompt('plan', p);
+  expect(prompt).toContain('Structure - White: king not castled yet (can still castle); 4 minor pieces not developed; 1 pawn island');
+  expect(prompt).toContain('Structure - Black:');
+  const lines = strategyLines(p.strategy);
+  expect(lines).toHaveLength(2); // no open-file line when there is none
+  expect(strategyLines(one('4k3/3p4/8/8/8/8/PPP5/4K3 w - - 0 1')).join('\n')).toContain('Open files (no pawns): e, f, g, h.');
+  expect(prompt.length).toBeLessThan(4000); // cost: the whole plan prompt stays small
+});
+
+test('S2/S4 the prompt asks for both parts, grounds them in different facts and requires plain words first', () => {
+  const p = { ...PACKET };
+  const plan = buildPrompt('plan', p);
+  expect(plan).toMatch(/BIG PLAN/);
+  expect(plan).toMatch(/RIGHT NOW/);
+  expect(plan).toMatch(/Structure/);
+  expect(plan).toMatch(/engine facts/);
+  expect(plan).toMatch(/never give the engine's best move as an order/);
+  expect(plan).toMatch(new RegExp(`at most ${MAX_PART} characters`));
+  expect(plan).toContain('say it in plain words first and put the notation (SAN) in brackets');
+  expect(plan).toContain('take the pawn on d5 with your queen, giving check (Qxd5+)');
+  for (const kind of ['why-move', 'why-puzzle']) expect(buildPrompt(kind, p)).toContain('plain words first');
+});
+
+// ================================================================ M5b: two-part answers (S1) and old answers
+test('S1 validate: a two-part plan passes; each part is required and shortened to 220 characters', () => {
+  const r = validateAnswer({ strategy: '  Castle,   then   attack.', tactics: 'Nothing urgent — follow the big plan.', highlights: [], arrows: [] }, START);
+  expect(r).toEqual({ strategy: 'Castle, then attack.', tactics: 'Nothing urgent — follow the big plan.', text: 'Castle, then attack.', highlights: [], arrows: [] });
+  expect(validateAnswer({ strategy: 'Castle.' }, START)).toBeNull();
+  expect(validateAnswer({ tactics: 'Look at e5.' }, START)).toBeNull();
+  expect(validateAnswer({ strategy: '', tactics: 'x' }, START)).toBeNull();
+  expect(validateAnswer({ strategy: 'x', tactics: '   ' }, START)).toBeNull();
+  expect(validateAnswer({ strategy: 5, tactics: 'x' }, START)).toBeNull();
+  const long = `${'Develop the pieces well. '.repeat(20)}`;
+  const cut = validateAnswer({ strategy: long, tactics: 'a'.repeat(220) }, START);
+  expect(cut.strategy.length).toBeLessThanOrEqual(220);
+  expect(cut.strategy.endsWith('well.')).toBe(true);
+  expect(cut.tactics).toHaveLength(220);
+  const words = validateAnswer({ strategy: 'word '.repeat(100), tactics: 'ok' }, START);
+  expect(words.strategy.length).toBeLessThanOrEqual(220);
+  expect(words.strategy.endsWith('…')).toBe(true);
+  // the visual rules are the same as ever
+  const v = validateAnswer({ strategy: 's', tactics: 't', highlights: [{ square: 'z9', tone: 'key' }, { square: 'e4', tone: 'key' }], arrows: [{ from: 'e5', to: 'e4' }, { from: 'g1', to: 'f3' }] }, START);
+  expect(v.highlights).toEqual([{ square: 'e4', tone: 'key' }]);
+  expect(v.arrows).toEqual([{ from: 'g1', to: 'f3' }]);
+});
+
+test('S1 old single-text answers are still accepted and map to the big plan', () => {
+  expect(validateAnswer(GOOD, START)).toEqual(GOOD);
+  expect(asPlan(validateAnswer(GOOD, START))).toEqual({ ...GOOD, strategy: GOOD.text, tactics: '' });
+  const two = asPlan({ ...PLAN_GOOD_V });
+  expect(two).toEqual(PLAN_GOOD_V);
+});
+
+test('S1 the plan cache key carries a version: an old single-text plan never blocks a new two-part answer', async () => {
+  expect(PLAN_VERSION).toBeGreaterThanOrEqual(2);
+  expect(Coach.cacheKey('plan', PACKET)).toBe(`plan${PLAN_VERSION}|${START}|`);
+  expect(Coach.cacheKey('why-move', PACKET)).toBe(`why-move|${START}|`); // other kinds are unchanged
+  let n = 0;
+  const st = memStore({ [CACHE_KEY]: [[`plan|${START}|`, { text: 'Old single plan.', highlights: [], arrows: [] }]] });
+  const coach = new Coach({ ask: async () => { n += 1; return PLAN_GOOD; }, storage: st, now: () => T0 });
+  const r = await coach.request('plan', PACKET);
+  expect(n).toBe(1);
+  expect(r).toMatchObject({ strategy: PLAN_GOOD.strategy, tactics: PLAN_GOOD.tactics, fallback: false });
+  // the second time it is a hit and keeps both parts
+  const again = await coach.request('plan', PACKET);
+  expect(n).toBe(1);
+  expect(again).toMatchObject({ strategy: PLAN_GOOD.strategy, tactics: PLAN_GOOD.tactics });
+});
+
+test('S1 a single-text Claude answer to a plan request still works (big plan only)', async () => {
+  const { coach } = makeCoach(async () => GOOD);
+  const r = await coach.request('plan', PACKET);
+  expect(r).toMatchObject({ strategy: GOOD.text, tactics: '', fallback: false });
+});
+
+// ================================================================ M5b: plain-words moves (S4) and fallback parts (S6)
+test('S4 plainMoveOf: plain words first, notation in brackets', () => {
+  const c = new Chess('rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2');
+  expect(plainMoveOf(c.move('exd5'), 'your')).toBe('take the pawn on d5 with your pawn (exd5)');
+  const q = new Chess('rnb1kbnr/ppp1pppp/8/3q4/8/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3');
+  expect(plainMoveOf(q.move('Nc3'), 'your')).toBe('move your knight from b1 to c3 (Nc3)');
+  const chk = new Chess('rnb1kbnr/ppp2ppp/8/3pp3/8/8/PPPPQPPP/RNB1KBNR w KQkq - 0 3');
+  expect(plainMoveOf(chk.move('Qxe5+'), 'your')).toBe('take the pawn on e5 with your queen, giving check (Qxe5+)');
+  const cas = new Chess('r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R w KQkq - 0 1');
+  expect(plainMoveOf(cas.move('O-O'), 'your')).toBe('castle kingside (O-O)');
+  expect(plainMoveOf(new Chess('r3k2r/pppppppp/8/8/8/8/PPPPPPPP/R3K2R b KQkq - 0 1').move('O-O-O'), 'their')).toBe('castle queenside (O-O-O)');
+  const pr = new Chess('7k/4P3/8/8/8/8/8/4K3 w - - 0 1');
+  expect(plainMoveOf(pr.move('e8=Q+'), 'your')).toBe('move your pawn from e7 to e8 and promote to a queen, giving check (e8=Q+)');
+  const mate = new Chess('6k1/5ppp/8/8/8/8/8/R3K3 w - - 0 1');
+  expect(plainMoveOf(mate.move('Ra8#'), 'your', 'ing')).toBe('moving your rook from a1 to a8, checkmate (Ra8#)');
+  const ep = new Chess('4k3/8/8/3pP3/8/8/8/4K3 w - - 0 1'); ep.load('4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1');
+  expect(plainMoveOf(ep.move('exd6'), 'your')).toBe('take the pawn on d5 with your pawn, en passant (exd6)');
+});
+
+test('S6 fallback plan has both parts: big plan from phase and strategy facts, right now from the engine facts', async () => {
+  const fen = 'r1bq1rk1/pp3ppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP3PPP/RN1QK2R w KQ - 0 8';
+  const eng = fakeEngine({ [fen]: { move: 'e1g1', san: 'O-O', scoreCp: 20, pv: ['e1g1'] } });
+  const p = await factPacket(eng, fen, { userColor: 'w' });
+  const f = fallback('plan', p);
+  expect(f.strategy).toContain('Castle soon — your king is still in the centre.');
+  expect(f.strategy.length).toBeLessThanOrEqual(220);
+  expect(f.tactics).toBe('Their pawn on c5 is undefended: you can take the pawn on c5 with your pawn (dxc5).');
+  expect(f.text).toBe(f.strategy);
+  expect(f.fallback).toBe(true);
+  // quiet position: nothing urgent
+  const quiet = fallback('plan', await factPacket(fakeEngine({ [START]: { move: 'e2e4', san: 'e4', scoreCp: 20, pv: ['e2e4'] } }), START, { userColor: 'w' }));
+  expect(quiet.tactics).toBe('Nothing urgent — follow the big plan.');
+  expect(quiet.strategy).toMatch(/^Develop your knights and bishops/);
+  // an open file, passed pawn and isolated pawn show up in the big plan
+  const end = await factPacket(fakeEngine({}), '4k3/5p2/8/8/8/8/P4P2/R3K3 w Q - 0 20', { userColor: 'w' }).catch(() => null);
+  expect(end).toBeNull(); // the fake engine has no row for it: no hidden engine use
+  const open = fallback('plan', { ...PACKET, phase: 'middlegame', strategy: one('r3k2r/pp3ppp/8/8/8/8/PP3PPP/R3K2R w KQkq - 0 15') });
+  expect(open.strategy).toContain('Your rook belongs on the open c-file.');
+  const passed = fallback('plan', { ...PACKET, phase: 'endgame', strategy: one('4k3/8/8/4P3/8/8/8/4K3 w - - 0 40') });
+  expect(passed.strategy).toContain('Support your passed pawn on e5');
+  expect(fallback('plan', { ...PACKET, phase: 'middlegame', hanging: { w: [{ square: 'e4', piece: 'pawn' }], b: [] } }).tactics).toContain('Your pawn on e4');
+});
+
+test('S6 fallback: a forced mate shows up in "right now"; every fallback move is in plain words', async () => {
+  const mate = fallback('plan', { ...PACKET, phase: 'middlegame', mate: 3, side: 'w' });
+  expect(mate.tactics).toMatch(/forced checkmate in 3/);
+  const threat = fallback('plan', { ...PACKET, phase: 'middlegame', mate: 2, side: 'b' });
+  expect(threat.tactics).toMatch(/Black threatens checkmate in 2/);
+  const pz = fallback('why-puzzle', { fen: 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4', userColor: 'w' }, { solutionSan: ['Qxf7#'], themes: ['mateIn1'] });
+  expect(pz.text).toBe('Start by taking the pawn on f7 with your queen, checkmate (Qxf7#). The idea: mateIn1.');
 });

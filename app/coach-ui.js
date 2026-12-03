@@ -14,7 +14,7 @@
 //    dropped when the pieces on the board are not the ones the answer is about.
 
 import {
-  Coach, factPacket, keyMoment, afterPlan, makeAsk, DAILY_CAP, MAX_TEXT,
+  Coach, factPacket, keyMoment, afterPlan, makeAsk, validateAnswer, DAILY_CAP, MAX_TEXT,
 } from './coach.js';
 import * as store from './storage.js';
 import { checkFen } from './fen.js';
@@ -78,7 +78,12 @@ function cleanLog(raw, maxPly) {
     if (!isObj(e) || !Number.isInteger(e.ply) || e.ply < 0 || e.ply > maxPly) continue;
     const plan = cleanPlan(e.plan);
     if (!plan) continue;
-    out.push({ ply: e.ply, fen: typeof e.fen === 'string' && checkFen(e.fen).ok ? e.fen : '', prev: cleanPrev(e.prev), plan });
+    const fen = typeof e.fen === 'string' && checkFen(e.fen).ok ? e.fen : '';
+    // a saved game is untrusted: visuals must fit the position they were made for, else they are dropped (K3)
+    const v = fen ? validateAnswer(plan, fen) : null;
+    plan.highlights = v ? v.highlights : [];
+    plan.arrows = v ? v.arrows : [];
+    out.push({ ply: e.ply, fen, prev: cleanPrev(e.prev), plan });
   }
   return out;
 }
@@ -211,7 +216,15 @@ export function createCoachUI(ctx) {
    */
   async function run(slot, spec) {
     if (!settings.enabled) return false;
+    // the same question is already on its way: wait for it instead of paying for it twice (K4)
+    const key = `${spec.kind}|${spec.args.fen}|${spec.args.moveUci || ''}`;
+    if (slot.busy && slot.key === key && slot.promise && !(spec.stale && spec.stale())) return slot.promise;
     cancelSlot(slot);
+    slot.key = key;
+    return (slot.promise = runNow(slot, spec));
+  }
+
+  async function runNow(slot, spec) {
     const gen = slot.gen;
     const ac = new AbortController();
     slot.ac = ac;

@@ -425,6 +425,41 @@ test('K4 cache hit works even without Claude (storage only) and does not count',
   expect(none.callsToday()).toBe(1);
 });
 
+test('K3/K4 a cache hit is re-validated: invented visuals from storage are dropped before they are returned', async () => {
+  const bad = {
+    text: 'Cached plan.',
+    highlights: [{ square: 'z9', tone: 'key' }, { square: 'e4', tone: 'loud' }, { square: 'd4', tone: 'target' }],
+    arrows: [{ from: 'e5', to: 'e4' }, { from: 'g1', to: 'f3' }, { from: 'a9', to: 'a1' }],
+  };
+  let n = 0;
+  const st = memStore({ [CACHE_KEY]: [[Coach.cacheKey('plan', PACKET), bad]] });
+  const coach = new Coach({ ask: async () => { n += 1; return GOOD; }, storage: st, now: () => T0 });
+  const r = await coach.request('plan', PACKET);
+  expect(n).toBe(0); // still a hit
+  expect(r).toEqual({ text: 'Cached plan.', highlights: [{ square: 'd4', tone: 'target' }], arrows: [{ from: 'g1', to: 'f3' }], fallback: false });
+  expect(coach.callsToday()).toBe(0);
+});
+
+test('K3/K4 a cache entry without usable text is a miss: it is removed and ask is called', async () => {
+  let n = 0;
+  const key = Coach.cacheKey('plan', PACKET);
+  const other = Coach.cacheKey('plan', packetFor(A_NB5));
+  const st = memStore({ [CACHE_KEY]: [[key, { text: '   ', highlights: [{ square: 'e4', tone: 'key' }] }], [other, GOOD]] });
+  const coach = new Coach({ ask: async () => { n += 1; return GOOD; }, storage: st, now: () => T0 });
+  const r = await coach.request('plan', PACKET);
+  expect(n).toBe(1);
+  expect(r).toEqual({ ...GOOD, fallback: false });
+  const list = st.m.get(CACHE_KEY);
+  expect(list.map((e) => e[0]).sort()).toEqual([key, other].sort());
+  expect(list.find((e) => e[0] === key)[1].text).toBe(GOOD.text); // the bad entry was replaced by the fresh answer
+  // and when Claude is not available the bad entry is still gone and the caller gets a fallback
+  const st2 = memStore({ [CACHE_KEY]: [[key, { text: '', arrows: [] }], [other, GOOD]] });
+  const none = new Coach({ ask: null, storage: st2, now: () => T0 });
+  const f = await none.request('plan', PACKET);
+  expect(f.fallback).toBe(true);
+  expect(st2.m.get(CACHE_KEY).map((e) => e[0])).toEqual([other]);
+});
+
 test('K4 cache LRU: oldest untouched entry is evicted, a touched one survives', async () => {
   const st = memStore();
   const seed = [];

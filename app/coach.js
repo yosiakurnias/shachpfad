@@ -615,6 +615,10 @@ export class Coach {
     return entry[1];
   }
 
+  _cacheDrop(key) {
+    this.storage.save(CACHE_KEY, this._cacheList().filter((e) => e[0] !== key));
+  }
+
   _cachePut(key, answer) {
     const l = this._cacheList().filter((e) => e[0] !== key);
     l.push([key, answer]);
@@ -631,8 +635,11 @@ export class Coach {
     const fb = (reason, notice) => ({ ...fallback(kind, packet, extra), fallback: true, reason, ...(notice ? { notice } : {}) });
     if (signal && signal.aborted) throw abortError();
     const key = Coach.cacheKey(kind, packet);
-    const hit = this._cacheGet(key);
-    if (hit) return { text: hit.text, highlights: hit.highlights || [], arrows: hit.arrows || [], fallback: false };
+    const cached = this._cacheGet(key);
+    // storage is untrusted (older versions, hand edits): re-validate before anything is drawn (K3)
+    const hit = cached && validateAnswer(cached, packet.fen, { allowFrom: allowFromSquares(packet) });
+    if (cached && !hit) this._cacheDrop(key);
+    if (hit) return { ...hit, fallback: false };
     if (!this.ask) return fb('no-claude');
     if (this.denied) return fb('denied');
     if (this._state().calls >= DAILY_CAP) return fb('cap', NOTICE_CAP);

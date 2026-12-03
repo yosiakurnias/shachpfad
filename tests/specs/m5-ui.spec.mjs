@@ -347,6 +347,57 @@ test('P3 a damaged saved plan is ignored (the game still loads)', async ({ open 
   await waitHistory(page, 2);
 });
 
+test('K4 pressing Plan twice while the same request is in flight costs one call', async ({ open }) => {
+  const page = await open({ game: BOT_START() });
+  await page.evaluate(() => { window.__ask.hold(); }); // a slow Claude
+  await tap(page, '#btn-plan');
+  await expect.poll(() => askCalls(page)).toBe(1);
+  await tap(page, '#btn-plan'); // same slot, kind, position
+  await sleep(page, 300);
+  expect(await askCalls(page)).toBe(1);
+  await page.evaluate(() => window.__ask.release());
+  await expect(page.locator('#coach-text')).toHaveText(PLAN_TEXT);
+  await expect(planCard(page)).toHaveAttribute('data-state', 'done');
+  expect(await askCalls(page)).toBe(1);
+  expect((await cstate(page)).plan).toMatchObject({ text: PLAN_TEXT, ply: 0 });
+});
+
+test('K4 a request for a different position after a move still works; the old one is dropped', async ({ open }) => {
+  const page = await open({ game: BOT_START() });
+  await page.evaluate(() => { window.__ask.hold(); });
+  await tap(page, '#btn-plan');
+  await expect.poll(() => askCalls(page)).toBe(1);
+  await mv(page, 'e2e4');
+  await waitHistory(page, 2);
+  await expect(planCard(page)).toBeHidden();
+  await tap(page, '#btn-plan'); // new position: must not be merged with the pending old one
+  await expect.poll(() => askCalls(page)).toBe(2);
+  await page.evaluate(() => window.__ask.release());
+  await expect(page.locator('#coach-text')).toHaveText(PLAN_TEXT);
+  await expect(planCard(page)).toHaveAttribute('data-state', 'done');
+  const st = await cstate(page);
+  expect(st.plan.ply).toBe(2);
+  expect(st.pending).toBe(0);
+  expect(await askCalls(page)).toBe(2);
+});
+
+test('K3 a saved plan whose arrow starts on an empty square: that arrow is not drawn, the valid highlight is', async ({ open }) => {
+  const plan = { text: PLAN_TEXT, highlights: [{ square: 'd4', tone: 'key' }, { square: 'e4', tone: 'loud' }], arrows: [{ from: 'e4', to: 'e5' }, { from: 'e2', to: 'e4' }], fallback: false };
+  const rec = { ...BOT_START(), coach: { log: [{ ply: 0, fen: START, prev: {}, plan }] } };
+  const page = await open({ game: rec });
+  await expect(page.locator('#coach-text')).toHaveText(PLAN_TEXT);
+  expect(await coachSquares(page)).toEqual(['d4:key']); // bad tone dropped
+  expect(await coachArrows(page)).toEqual(['e2e4']); // e4 is empty in START: e4e5 is not drawn
+  await expect(page.locator('.coach-arrow')).toHaveCount(1);
+  // no valid FEN stored with the plan: no visuals at all, the text still shows
+  const rec2 = { ...BOT_START(), coach: { log: [{ ply: 0, fen: 'junk', prev: {}, plan }] } };
+  await page.evaluate((r) => localStorage.setItem('schachpfad.game', JSON.stringify(r)), rec2);
+  await page.reload();
+  await page.waitForFunction(() => !!window.schachpfad);
+  expect(await coachArrows(page)).toEqual([]);
+  expect(await coachSquares(page)).toEqual([]);
+});
+
 // ================================================================ K3 on screen: wrong visuals are never drawn
 test('Review Focus 1: a squares/arrows answer that does not fit the position is never drawn', async ({ open }) => {
   const page = await open({ game: BOT_START() });

@@ -33,7 +33,11 @@ Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-co
   question even if asked twice in flight. `app/coach-ui.js`: coach card, Plan button, auto plans at key moments
   (≤1 per 8 plies, user's turn only), Why? in review/fix/mistake card/puzzles (after finishing), settings sheet.
 - Spec change (manager, after QA): arrows may start on either side's piece, so opponent threats can be shown.
-- Open: the real Claude call has only been faked in tests; prompt quality must be judged on the phone.
+- M5b (3 Dec 2026, Yosia's feedback after trying it): every plan has two parts, **Big plan** (strategy, from
+  position facts: pawn structure, king cover, development, files, bishop pair) and **Right now** (tactics, from engine
+  facts), from ONE Claude call. Moves are written in plain words with notation in brackets; "How to read moves" help
+  sheet. QA found 5 defects (all fixed with regression tests). Artifact Version 7.
+- Open: Yosia to try M5b on his phone.
 
 ## Hosting history: GitHub Pages (decided 2 Dec 2026)
 - `app/` is served as plain static files from our own origin (repo `yosiakurnias/shachpfad`, expected URL

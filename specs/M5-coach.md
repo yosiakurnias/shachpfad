@@ -74,3 +74,38 @@ T2 Unit tests (Node, coach.js): fact packet for known FENs (hanging pieces both 
 T3 Screenshots: plan card with visuals, review Why?, fallback badge — phone and desktop, light and dark.
 T4 Artifact check (manager): publish with `capabilities: {sample: {}}` and confirm in the artifact viewer that the
    app starts and the engine is ready; the real Claude call is tried by Yosia on his phone.
+
+## M5b — Strategy + tactics, readable moves (Yosia, 3 Dec 2026, after trying M5 on his phone)
+Feedback: the advice is short-term only; he wants BOTH the big plan (strategy) and the immediate plan (tactics).
+He did not understand callouts like "Qxd5+", but is happy to learn notation if it is the proper way.
+
+S1 Every plan (Plan button and automatic key moments) has two parts, from ONE Claude call (no extra cost):
+   - **Big plan** (strategy, the next ~10 moves): where the pieces belong, pawn structure, which side of the board
+     to play on, king safety, good/bad trades, the long-term target. Must stay sensible for many moves.
+   - **Right now** (tactics, the next 1–3 moves): threats against the user, pieces to rescue, things the user can
+     win, checks/captures worth looking at. If nothing is urgent it says so ("Nothing urgent — follow the big plan").
+     It never gives the engine's best move outright as an order; it names the idea and the squares.
+   JSON answer: `{strategy, tactics, highlights, arrows}`; each text ≤ 220 characters; visuals as before (K3).
+   Old single-`text` answers (cache, saved games) stay readable (shown as the big plan).
+S2 Strategy facts are added to the fact packet (computed from the position, no engine): for each side —
+   castled or not / king's pawn cover, development (minor pieces off the back rank), pawn islands, doubled,
+   isolated and passed pawns, open and half-open files, bishop pair, centre pawns (d/e files). The prompt tells
+   Claude to ground the big plan in these facts and the tactics in the engine facts (hanging pieces, best line,
+   opponent's threat).
+S3 The big plan stays visible until the next plan; it is shown with a "Big plan" heading and the tactics with a
+   "Right now" heading, in the same coach card. Visuals belong to "Right now" when it names squares, else to the
+   big plan. Review (P3/R2) shows both parts of the latest plan.
+S4 Readable moves: whenever coach text (Claude or fallback) mentions a move, it says it in plain words first and
+   gives the notation in brackets, e.g. "take the pawn on d5 with your queen, giving check (Qxd5+)". The prompt
+   requires this; fallback texts follow it too. Why?-answers follow the same rule.
+S5 "How to read moves" — a small help sheet (link in the coach card and in Settings, 44 px target) explaining
+   notation in plain words: piece letters K Q R B N (no letter = pawn), squares a–h / 1–8 from White's side,
+   x = takes, + = check, # = checkmate, O-O / O-O-O = castling, =Q = promotes, with 2–3 examples. No dialogs.
+S6 Fallback (no Claude) also gives both parts: big plan from phase rules + strategy facts (e.g. "Your rook belongs
+   on the open c-file", "Castle soon — your king is still in the centre"); right now from hanging pieces / opponent
+   threat / material win, else "Nothing urgent".
+S7 Tests: unit tests for the strategy facts on known FENs (each pawn feature, open files, castling/cover,
+   development, bishop pair); prompt contains the strategy facts and the plain-words rule; validation of the
+   two-part answer (missing/overlong parts, old single-text answers); fallback two parts. UI: card shows both
+   headings; help sheet opens/closes at 360×740, 740×360, 1280×800, light/dark; old cached/saved single-text
+   plans still render. All earlier M1–M5 tests and QA suites keep passing.

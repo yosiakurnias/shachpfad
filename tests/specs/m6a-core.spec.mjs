@@ -634,3 +634,24 @@ test('save with keepStamp (side data only, e.g. a finished coach plan) neither b
   expect(B.sync.load('game').moves).toEqual(['e2e4', 'e7e5']);
   expect(b.doc('game').value.moves).toEqual(['e2e4', 'e7e5']);
 });
+
+test('two devices move at the very same millisecond: the deferred loser still applies the tie-break winner and both converge', async () => {
+  const b = backend(); const ck = clock();
+  const A = device(b, ck); const B = device(b, ck);
+  await boot(A); await boot(B);
+  A.sync.save('game', game(['e2e4'])); // shared start
+  await ck.advance(1000); await A.sync.flush(); await B.sync.flush(); await ck.advance(100);
+  let open = false;
+  A.sync.setGate('game', () => open); B.sync.setGate('game', () => open);
+  ck.tick(5000); // both play now: identical updatedAt, different moves
+  A.sync.save('game', game(['e2e4', 'e7e5']));
+  B.sync.save('game', game(['e2e4', 'c7c5']));
+  await ck.advance(3000);
+  await A.sync.flush(); await B.sync.flush(); await ck.advance(1000);
+  open = true;
+  await ck.advance(5000);
+  await A.sync.flush(); await B.sync.flush(); await ck.advance(5000);
+  const ga = A.sync.load('game').moves; const gb = B.sync.load('game').moves;
+  expect(ga).toEqual(gb);
+  expect(b.doc('game').value.moves).toEqual(ga);
+});

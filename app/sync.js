@@ -261,7 +261,8 @@ export function createSync(opts = {}) {
   function applyPending() {
     for (const [key, entry] of [...pending]) {
       const l = localEntry(key);
-      if (l && l.ts >= entry.ts) { pending.delete(key); continue; } // a newer local change won in the meantime
+      // local won in the meantime: newer, or the same stamp and the tie-break (larger canonical JSON, as lww) favours it
+      if (l && (l.ts > entry.ts || (l.ts === entry.ts && canon(l.value) >= canon(entry.value)))) { pending.delete(key); continue; }
       if (l && canon(l.value) === canon(entry.value)) { pending.delete(key); continue; }
       let ok = false;
       try { ok = !gates[key] || !!gates[key](); } catch (_) { ok = false; }

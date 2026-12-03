@@ -923,3 +923,7 @@ body[data-card="1"] #coach-card { display: none; } /* the mistake card has its o
   .panel .coach-card { max-height: 38%; overflow-y: auto; }
   .rv-panel .coach-card { max-height: none; }
 }
+
+/* review: only the move list may shrink or grow; the graph, nav and coach row keep their height (QA M4, 3 Dec 2026) */
+.rv-review > * { flex-shrink: 0; }
+.rv-review > .rv-moves { flex-shrink: 1; }

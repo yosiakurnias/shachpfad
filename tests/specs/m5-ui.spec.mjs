@@ -976,3 +976,20 @@ for (const theme of ['light', 'dark']) {
     await shot(page, info, 'settings');
   });
 }
+
+// Regression (QA m4 "Long game" on desktop, 3 Dec 2026): the Why? row squeezed the win-chance graph to ~19 px.
+test('Review layout: with the Why? answer shown, the graph keeps its height and the nav stays 44 px', async ({ open }) => {
+  // a long game (64 plies after the opening blunder) so the move list fills the panel
+  const cyc = ['b1c3', 'f6g8', 'c3b1', 'g8f6'];
+  const tail = []; for (let i = 0; i < 14; i++) tail.push(...cyc);
+  const moves = [...G2.moves, ...tail];
+  const page = await open({ game: gameRecord({ ...G2, moves, resigned: 'w' }), toy: { overrides: G2_TABLE } });
+  await toReview(page);
+  await tap(page, '#btn-why');
+  await expect(page.locator('#rv-coach-card')).toBeVisible();
+  const g = await page.locator('#rv-graph').boundingBox();
+  expect(g.height).toBeGreaterThanOrEqual(50);
+  for (const id of ['#rv-prev', '#rv-next', '#btn-why']) {
+    expect((await page.locator(id).boundingBox()).height, id).toBeGreaterThanOrEqual(43.5);
+  }
+});

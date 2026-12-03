@@ -706,7 +706,8 @@ test.describe('S2/S5 startup', () => {
     await mv(a.page, 'g1f3'); // normalise what the app stores
     await connected(a); await settle([a]);
     const stored = await ls(a.page, 'game');
-    const ts = Date.now() - 1500; // remote written by another device a moment before this device opens
+    // manager fix (3 Dec 2026): the 'newer' remote must be newer than A's own g1f3 write, else LWW rightly keeps A's game
+    const ts = Date.now() + 500; // remote written by another device just before this device opens
     shared.put('game', { ...stored, moves: mvs('e2e4 e7e5 g1f3 b8c6 f1c4') }, ts);
     const b = await mk('B', { k: { snapDelay: 800 } });
     await openDev(b, { raw: { game: stored } }); // no sync.meta.v1 -> legacy local copy
@@ -922,7 +923,11 @@ test.describe('S3 live', () => {
     expect(await ucis(b.page), 'deferred during coach request').toEqual(mvs('e2e4 e7e5'));
     expect(await b.page.evaluate(() => window.schachpfad.sync.state().deferred)).toContain('game');
     await b.page.evaluate(() => window.__rel && window.__rel());
-    await waitMoves(b, mvs('e2e4 e7e5 g1f3'), 14000);
+    // manager fix (3 Dec 2026): A is a bot game, so A's bot may already have replied (b8c6) — B must adopt A's game,
+    // whatever its length, starting with the deferred move.
+    await expect.poll(async () => (await ucis(b.page)).slice(0, 3), { timeout: 14000 }).toEqual(mvs('e2e4 e7e5 g1f3'));
+    await settle([a, b]);
+    await expect.poll(async () => ucis(b.page), { timeout: 10000 }).toEqual(shared.get('game').value.moves);
   });
 
   test('remote game arrives while review analysis runs on B: deferred; cancelling analysis lets it apply', async ({ mk, shared }) => {

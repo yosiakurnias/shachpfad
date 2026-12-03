@@ -841,7 +841,7 @@ export function createReviewUI(ctx) {
 
   const botBlocked = () => blockedNow();
   /** M6a: something is running that a remote game must not interrupt (analysis, a review screen, a mistake check, a hint). */
-  const busy = () => screen !== 'none' || !!analysis || !!(practice && ((practice.check && practice.check.status === 'running') || (practice.hint && practice.hint.loading)));
+  const busy = () => screen !== 'none' || !!analysis || !!(practice && ((practice.check && (practice.check.status === 'running' || practice.check.status === 'card')) || (practice.hint && practice.hint.loading)));
   function blockedNow() {
     if (!practiceActive() || game.result()) return false;
     const n = game.history().length;

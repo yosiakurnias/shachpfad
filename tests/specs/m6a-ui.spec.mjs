@@ -62,7 +62,7 @@ const test = base.extend({
   device: async ({ browser }, use, testInfo) => {
     const errors = [];
     const contexts = [];
-    await use(async (backend, { claude = true, hash = '', puzzles = FIX, cancelSetup = true } = {}) => {
+    await use(async (backend, { claude = true, hash = '', puzzles = FIX, cancelSetup = true, seeds = null } = {}) => {
       const u = testInfo.project.use;
       const context = await browser.newContext({ baseURL: u.baseURL, viewport: u.viewport, hasTouch: u.hasTouch, isMobile: u.isMobile, deviceScaleFactor: u.deviceScaleFactor });
       contexts.push(context);
@@ -72,6 +72,7 @@ const test = base.extend({
       page.on('dialog', (d) => { errors.push(`unexpected dialog: ${d.type()}`); d.dismiss(); });
       await routeCdn(page);
       await page.route('**/puzzles/puzzles.json', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(puzzles) }));
+      if (seeds) await page.addInitScript((kv) => { try { for (const [k, v] of Object.entries(kv)) if (localStorage.getItem(k) === null) localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* ignore */ } }, seeds);
       if (claude) await attach(page, backend);
       await page.goto(`index.html${hash}`);
       await page.waitForFunction(() => !!window.schachpfad);
@@ -307,4 +308,26 @@ test('Settings sync line: readable and inside the sheet at 360x740, 740x360 and 
     }
   }
   await a.screenshot({ path: path.join(SHOTS, `m6a-settings-${testInfo.project.name}.png`) });
+});
+
+// ---------------------------------------------------------------- regression: the practice mistake card is part of the idle gate
+test('a remote game waits while the practice mistake card is shown, then is applied (QA: S3 gate)', async ({ device }) => {
+  const backend = makeBackend();
+  const PFEN = '3r2k1/8/8/8/8/8/PPP5/3Q2K1 w - - 0 1';
+  const game = { v: 1, mode: 'bot', userColor: 'w', level: 1, startFen: PFEN, moves: [], resigned: null, orientation: 'white', date: '2026-12-01', practice: { id: 'pA', mistakeSan: 'Bc4', cleared: 0, marks: {}, outcome: null } };
+  const entry = { id: 'pA', startFen: PFEN, level: 1, color: 'w', sourceGameDate: '2026-12-01', mistakeSan: 'Bc4', moves: [], status: 'unfinished' };
+  const a = await device(backend, { seeds: { 'schachpfad.game': game, 'schachpfad.practice.v1': [entry] } });
+  await a.evaluate(() => window.schachpfad.setBotDelayScale(0));
+  await a.evaluate((pf) => window.schachpfad.review.setAnalyser(async (fen) => (fen.startsWith(pf.split(' ')[0]) && fen === pf ? { score: { scoreCp: 500 }, best: null } : { score: { scoreCp: 250 }, best: null })), PFEN);
+  await mv(a, 'g1h1');
+  await expect(a.locator('#mistake-card')).toBeVisible();
+  await flush(a);
+  // the other device's newer game arrives while the card is up
+  backend.put('game', { v: 1, value: { v: 1, mode: 'human', userColor: 'w', level: 2, startFen: START, moves: ['e2e4', 'e7e5'], resigned: null, orientation: 'white', date: '2026-12-03' }, updatedAt: Date.now() + 5000, device: 'other' });
+  await backend.broadcast();
+  await a.waitForTimeout(3500);
+  expect(await movesOf(a)).toEqual(['g1h1']); // held back (before the fix: replaced under the card)
+  expect((await syncState(a)).deferred).toContain('game');
+  await a.locator('#mc-playon').click();
+  await poll(() => movesOf(a)).toEqual(['e2e4', 'e7e5']); // applied once idle, not dropped
 });

@@ -37,8 +37,19 @@ const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 /** Canonical JSON (sorted keys): the db may return object keys in another order. */
 export function canon(v) {
-  if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
-  if (isObj(v)) return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canon(v[k])}`).join(',')}}`;
+  // JSON semantics: object values that are undefined / functions / symbols are omitted (as JSON.stringify and a
+  // localStorage round trip do), the same in arrays become null. Else an unchanged value would never compare equal.
+  if (v !== null && typeof v === 'object' && typeof v.toJSON === 'function') v = v.toJSON();
+  if (Array.isArray(v)) return `[${v.map((x) => (x === undefined || typeof x === 'function' || typeof x === 'symbol' ? 'null' : canon(x))).join(',')}]`;
+  if (isObj(v)) {
+    const parts = [];
+    for (const k of Object.keys(v).sort()) {
+      const x = v[k];
+      if (x === undefined || typeof x === 'function' || typeof x === 'symbol') continue;
+      parts.push(`${JSON.stringify(k)}:${canon(x)}`);
+    }
+    return `{${parts.join(',')}}`;
+  }
   return JSON.stringify(v) ?? 'null';
 }
 
@@ -176,6 +187,7 @@ export function createSync(opts = {}) {
   const again = new Set();
   const oversize = new Set();
   const rejected = new Set();
+  const future = new Set(); // keys whose remote doc was written by a newer app version: never overwritten
   const remoteCanon = {}; // canon of the last value known to be in the db
   const seenFp = {}; // last snapshot fingerprint per key
   const gates = {}; // key -> () => boolean (may a remote value be applied now?)
@@ -188,7 +200,7 @@ export function createSync(opts = {}) {
 
   const snapshotState = () => ({
     status, ready, lastSynced, device: meta.device,
-    pending: [...dirty], inflight: [...inflight.keys()], oversize: [...oversize], rejected: [...rejected],
+    pending: [...dirty], future: [...future], inflight: [...inflight.keys()], oversize: [...oversize], rejected: [...rejected],
     deferred: [...pending.keys()], log: log.slice(-20),
   });
   const note = (s) => { log.push(s); if (log.length > 50) log.shift(); };
@@ -261,7 +273,8 @@ export function createSync(opts = {}) {
   // ---------------------------------------------------------------- reconcile one key against its remote doc
   function reconcile(key, data, allowUpload) {
     const r = parseDoc(key, data);
-    if (r === 'future') { note(`ignored ${key}: newer format`); return; }
+    if (r === 'future') { future.add(key); dirty.delete(key); clearT(timers[key]); timers[key] = null; pending.delete(key); note(`ignored ${key}: newer format`); return; }
+    future.delete(key);
     const l = localEntry(key);
     if (!r && !l) return;
     if (!r) { if (allowUpload) markDirty(key, 0); return; }
@@ -303,6 +316,7 @@ export function createSync(opts = {}) {
   /** One write attempt for `key`; true when nothing is left to retry (written, unchanged, skipped). */
   async function writeOnce(key) {
     if (!ready || !col) return false;
+    if (future.has(key)) { dirty.delete(key); return true; } // a newer app owns this doc: keep the change local
     let entry = localEntry(key);
     if (!entry) { dirty.delete(key); return true; }
     if (entry.ts <= 0) { entry = { ...entry, ts: Math.max(1, now()) }; setTs(key, entry.ts); }
@@ -445,10 +459,12 @@ export function createSync(opts = {}) {
   // ---------------------------------------------------------------- public API
   function load(key, fallback = null) { return raw.load(key, fallback); }
 
-  function save(key, value) {
+  /** opts.keepStamp: a pure format upgrade of what is stored (no content change): written locally, the stamp stays. */
+  function save(key, value, opts) {
     const prev = raw.load(key, null);
     const ok = raw.save(key, value);
     if (!ok || !SYNCED.has(key) || value === null || value === undefined) return ok;
+    if (opts && opts.keepStamp && prev !== null && prev !== undefined) return ok;
     if (prev !== null && prev !== undefined && canon(prev) === canon(value)) return ok; // unchanged: nothing to sync
     const pristine = (prev === null || prev === undefined) && !meta.boot && !ready; // a fresh device's defaults never beat remote data
     const ts = pristine ? 0 : Math.max(now(), tsOf(key) + 1);

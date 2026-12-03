@@ -523,3 +523,114 @@ test('remote deletion of a doc is ignored; remove() stays local', async () => {
   a.sync.remove('setup');
   expect(a.sync.load('setup')).toBeNull();
 });
+
+// ---------------------------------------------------------------- regressions from QA
+test('canon follows JSON semantics: undefined object values are omitted, undefined in arrays is null', () => {
+  expect(canon({ a: 1, practice: undefined })).toBe(canon({ a: 1 }));
+  expect(canon({ a: 1, f() {} })).toBe(canon({ a: 1 }));
+  expect(canon([undefined, 1])).toBe('[null,1]');
+  expect(canon({ b: { x: undefined, y: [undefined] } })).toBe(canon(JSON.parse(JSON.stringify({ b: { x: undefined, y: [undefined] } }))));
+});
+
+test('an unchanged re-save (value with an undefined member) never bumps updatedAt or marks dirty', async () => {
+  const b = backend(); const ck = clock(); const a = device(b, ck);
+  await boot(a);
+  const g = game(['e2e4'], { practice: undefined, coach: { log: [] } });
+  a.sync.save('game', g);
+  await ck.advance(1000);
+  await a.sync.flush();
+  const ts = b.doc('game').updatedAt;
+  const sets = b.sets.length;
+  ck.tick(5000);
+  a.sync.save('game', { ...g });
+  expect(a.sync.state().pending).toEqual([]);
+  await ck.advance(3000);
+  await a.sync.flush();
+  expect(b.sets).toHaveLength(sets);
+  expect(JSON.parse(a.storage.raw.get('sync.meta.v1')).keys.game.ts).toBe(ts);
+});
+
+test('a device holding a STALE game does not overwrite the other device\'s newer game after re-saving it (QA: boot re-save)', async () => {
+  const b = backend(); const ck = clock();
+  const A = device(b, ck); const B = device(b, ck);
+  await boot(A); await boot(B);
+  A.sync.save('game', game(['e2e4'], { practice: undefined }));
+  await ck.advance(1000); await A.sync.flush();
+  await B.sync.flush(); await ck.advance(100);
+  expect(B.sync.load('game').moves).toEqual(['e2e4']);
+  // B goes away (its page is closed: a copy of its storage is all that is left); A plays on
+  const bStore = memStorage();
+  for (const [k, v] of B.storage.raw) bStore.raw.set(k, v);
+  b.subs.delete([...b.subs][1]); // B's old page is gone: it no longer follows the db
+  ck.tick(60_000);
+  A.sync.save('game', game(['e2e4', 'e7e5', 'g1f3'], { practice: undefined }));
+  await ck.advance(1000); await A.sync.flush();
+  // B reopens: a new sync instance on B's storage; the app re-saves the same (stale) game, as saveGame() does at boot
+  ck.tick(60_000);
+  const B2 = device(b, ck, { storage: bStore });
+  B2.sync.save('game', game(['e2e4'], { practice: undefined }));
+  await boot(B2);
+  await ck.advance(2000); await B2.sync.flush();
+  expect(B2.sync.load('game').moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
+  expect(b.doc('game').value.moves).toEqual(['e2e4', 'e7e5', 'g1f3']);
+  expect(b.doc('game').device).toBe(A.sync.state().device);
+});
+
+test('a deferred remote game survives a no-change re-save and is applied when the gate opens (not dropped)', async () => {
+  const b = backend(); const ck = clock();
+  const A = device(b, ck); const B = device(b, ck);
+  await boot(A); await boot(B);
+  let open = false;
+  B.sync.setGate('game', () => open);
+  B.sync.save('game', game(['e2e4'], { practice: undefined }));
+  await ck.advance(1000); await B.sync.flush();
+  A.sync.save('game', game(['e2e4', 'e7e5'])); // A is later
+  ck.tick(5000);
+  A.sync.save('game', game(['e2e4', 'e7e5']));
+  await ck.advance(1000); await A.sync.flush(); await ck.advance(100);
+  expect(B.sync.state().deferred).toContain('game');
+  B.sync.save('game', game(['e2e4'], { practice: undefined })); // the app re-saves unchanged content while busy
+  open = true;
+  await ck.advance(2000);
+  expect(B.sync.load('game').moves).toEqual(['e2e4', 'e7e5']);
+});
+
+test('a remote doc from a newer app version (v > 1) is never overwritten: the change stays local', async () => {
+  const b = backend(); const ck = clock(); const a = device(b, ck);
+  const future = { v: 2, value: { rating: 1, shape: 'new' }, updatedAt: T0 - 1000, device: 'newer-app' };
+  b.put('setup', future);
+  await boot(a);
+  a.sync.save('setup', { opponent: 'bot', color: 'w', level: 4 });
+  await ck.advance(1500);
+  await a.sync.flush();
+  expect(b.doc('setup')).toEqual(future);
+  expect(b.sets.filter((s) => s.id === 'sync_setup')).toEqual([]);
+  expect(a.sync.load('setup').level).toBe(4); // kept locally
+  expect(a.sync.state().pending).not.toContain('setup');
+  a.sync.save('setup', { opponent: 'bot', color: 'w', level: 5 });
+  await ck.advance(1500); await a.sync.flush();
+  expect(b.doc('setup')).toEqual(future);
+});
+
+test('save with keepStamp (side data only, e.g. a finished coach plan) neither bumps updatedAt nor uploads, so a newer remote game still applies', async () => {
+  const b = backend(); const ck = clock();
+  const A = device(b, ck); const B = device(b, ck);
+  await boot(A); await boot(B);
+  let open = false;
+  B.sync.setGate('game', () => open);
+  B.sync.save('game', game(['e2e4'], { coach: { log: [] } }));
+  await ck.advance(1000); await B.sync.flush(); await A.sync.flush();
+  ck.tick(60_000);
+  A.sync.save('game', game(['e2e4', 'e7e5']));
+  await ck.advance(1000); await A.sync.flush(); await ck.advance(100);
+  expect(B.sync.state().deferred).toContain('game');
+  const ts = JSON.parse(B.storage.raw.get('sync.meta.v1')).keys.game.ts;
+  ck.tick(5000);
+  B.sync.save('game', game(['e2e4'], { coach: { log: [{ ply: 1 }] } }), { keepStamp: true }); // the plan finished
+  expect(JSON.parse(B.storage.raw.get('sync.meta.v1')).keys.game.ts).toBe(ts);
+  expect(B.sync.state().pending).toEqual([]);
+  open = true;
+  await ck.advance(2000);
+  expect(B.sync.load('game').moves).toEqual(['e2e4', 'e7e5']);
+  expect(b.doc('game').value.moves).toEqual(['e2e4', 'e7e5']);
+});

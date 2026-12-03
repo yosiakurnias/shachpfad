@@ -5,7 +5,7 @@ import { Game } from './game.js';
 import { Engine } from './engine.js';
 import { levelInfo, levelLabel } from './levels.js';
 import * as store from './sync.js'; // same load/save API as storage.js; synced keys also go to the db (M6a)
-import { statusText as syncStatusText } from './sync.js';
+import { statusText as syncStatusText, canon as syncCanon } from './sync.js';
 import { checkFen } from './fen.js';
 import { createPuzzleUI } from './puzzle-ui.js';
 import { createReviewUI } from './review-ui.js';
@@ -476,7 +476,7 @@ function setPlayOrientation(o) {
 // ---------- persistence (G6) ----------
 function saveGame() {
   if (restoring) return;
-  store.save('game', {
+  const rec = {
     v: 1,
     mode: session.mode,
     userColor: session.userColor,
@@ -488,7 +488,20 @@ function saveGame() {
     date: gameDate,
     practice: rv.saveState(),
     coach: coachUI.saveState(),
-  });
+  };
+  // Boot / re-render saves must not look like a user change: an identical record is a no-op (sync.js). A record whose
+  // game itself (moves, result, practice progress) is unchanged and differs only in side data (coach plan log, date,
+  // orientation, fields an older app did not store) keeps its sync stamp and is not uploaded: a stale game or a
+  // finished coach plan must never look newer than the other device's moves.
+  const prev = store.load('game');
+  if (rec.practice === undefined && prev && typeof prev === 'object' && prev.practice === null) rec.practice = null; // keep the stored form
+  store.save('game', rec, { keepStamp: sameGameCore(prev, rec) });
+}
+
+const GAME_CORE = ['v', 'mode', 'userColor', 'level', 'startFen', 'moves', 'resigned', 'practice'];
+function sameGameCore(prev, next) {
+  if (!prev || typeof prev !== 'object' || Array.isArray(prev)) return false;
+  return GAME_CORE.every((k) => syncCanon(prev[k] ?? null) === syncCanon(next[k] ?? null));
 }
 
 function restoreGame() {

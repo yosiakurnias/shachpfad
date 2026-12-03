@@ -10,6 +10,11 @@
 //   board.setDests({e2:['e3','e4'], ...})  legal destinations (entries: 'sq' or {to, capture})
 //   board.setHighlights({lastMove:[from,to], check:'e1', squares:{sq:'className'}})
 //   board.setArrows([{from,to,color}])
+//   board.setOverlay({squares:{sq:'target'|'weak'|'key'}, arrows:[{from,to}]} | null)
+//                                          coach marks, drawn IN ADDITION to the highlights and arrows above (never
+//                                          replacing them). They belong to the piece placement they were set for:
+//                                          as soon as the shown pieces differ the overlay is dropped.
+//   board.placement()                      first FEN field of the pieces on the board
 //   board.setInteractive('white'|'black'|'both'|'none')
 //   board.select(sq|null), board.squareEl(sq)
 
@@ -47,6 +52,7 @@ export class Board {
     this.dests = {};
     this.highlights = {};
     this.arrows = [];
+    this.overlay = null; // coach marks: {squares, arrows, placement}
     this.interactive = 'both';
     this.selected = null;
     this.moveCb = null;
@@ -164,6 +170,35 @@ export class Board {
 
   setArrows(arrows) { this.arrows = Array.isArray(arrows) ? arrows : []; this._renderArrows(); }
 
+  /** First field of the FEN for the pieces on the board. */
+  placement() {
+    const rows = [];
+    for (let rank = 8; rank >= 1; rank--) {
+      let row = ''; let gap = 0;
+      for (const f of FILES) {
+        const p = this.pieces[f + rank];
+        if (!p) { gap += 1; continue; }
+        if (gap) { row += gap; gap = 0; }
+        row += p.color === 'w' ? p.type.toUpperCase() : p.type;
+      }
+      rows.push(row + (gap || ''));
+    }
+    return rows.join('/');
+  }
+
+  /** Coach marks on top of everything else; null clears. Dropped automatically when the pieces change. */
+  setOverlay(o) {
+    const squares = o && o.squares && typeof o.squares === 'object' ? { ...o.squares } : {};
+    const arrows = o && Array.isArray(o.arrows) ? o.arrows.map((a) => ({ from: a.from, to: a.to })) : [];
+    this.overlay = Object.keys(squares).length || arrows.length ? { squares, arrows, placement: this.placement() } : null;
+    this._render();
+  }
+
+  _overlayLive() {
+    if (this.overlay && this.overlay.placement !== this.placement()) this.overlay = null;
+    return this.overlay;
+  }
+
   setInteractive(mode) {
     this.interactive = ['white', 'black', 'both', 'none'].includes(mode) ? mode : 'none';
     if (!this._canMove(this.selected)) this.selected = null;
@@ -233,6 +268,7 @@ export class Board {
     destList.forEach((d) => { destMap[d.to] = d; });
     const last = Array.isArray(h.lastMove) ? h.lastMove : [];
     const custom = h.squares || {};
+    const ov = this._overlayLive();
 
     for (const [name, cell] of Object.entries(this.squares)) {
       const p = this.pieces[name];
@@ -247,6 +283,9 @@ export class Board {
       // custom highlight classes (prefixed to avoid collisions)
       [...cell.classList].filter((c) => c.startsWith('hl-')).forEach((c) => cell.classList.remove(c));
       if (custom[name]) cell.classList.add('hl-' + custom[name]);
+      [...cell.classList].filter((c) => c.startsWith('co-')).forEach((c) => cell.classList.remove(c));
+      const tone = ov && ov.squares[name];
+      if (tone) { cell.classList.add('co-' + tone); cell.dataset.coach = tone; } else delete cell.dataset.coach;
 
       let img = cell.querySelector('img.cb-piece');
       if (p) {
@@ -273,12 +312,14 @@ export class Board {
   _renderArrows() {
     const svg = this.svg;
     while (svg.firstChild) svg.removeChild(svg.firstChild);
-    if (!this.arrows.length) return;
+    const ov = this._overlayLive();
+    const list = this.arrows.concat(ov ? ov.arrows.map((a) => ({ from: a.from, to: a.to, coach: true })) : []);
+    if (!list.length) return;
     const defs = document.createElementNS(SVG_NS, 'defs');
     svg.appendChild(defs);
-    this.arrows.forEach((a, i) => {
+    list.forEach((a, i) => {
       if (!a || !/^[a-h][1-8]$/.test(a.from) || !/^[a-h][1-8]$/.test(a.to) || a.from === a.to) return;
-      const color = a.color || 'rgba(21, 120, 27, 0.8)';
+      const color = a.coach ? 'var(--coach-arrow)' : (a.color || 'rgba(21, 120, 27, 0.8)');
       const id = `${this.uid}-ah-${i}`;
       const marker = document.createElementNS(SVG_NS, 'marker');
       marker.setAttribute('id', id);
@@ -291,6 +332,7 @@ export class Board {
       const head = document.createElementNS(SVG_NS, 'path');
       head.setAttribute('d', 'M0,0 L4,2 L0,4 Z');
       head.setAttribute('fill', color);
+      if (a.coach) { head.setAttribute('stroke', 'rgba(255, 255, 255, 0.9)'); head.setAttribute('stroke-width', '0.4'); head.setAttribute('paint-order', 'stroke'); }
       marker.appendChild(head);
       defs.appendChild(marker);
       const s = this._center(a.from);
@@ -298,16 +340,27 @@ export class Board {
       const dx = e.x - s.x; const dy = e.y - s.y;
       const len = Math.hypot(dx, dy);
       const shorten = 0.3; // leave room for the head
-      const line = document.createElementNS(SVG_NS, 'line');
-      line.setAttribute('x1', s.x);
-      line.setAttribute('y1', s.y);
-      line.setAttribute('x2', e.x - (dx / len) * shorten);
-      line.setAttribute('y2', e.y - (dy / len) * shorten);
+      const mkLine = () => {
+        const l = document.createElementNS(SVG_NS, 'line');
+        l.setAttribute('x1', s.x);
+        l.setAttribute('y1', s.y);
+        l.setAttribute('x2', e.x - (dx / len) * shorten);
+        l.setAttribute('y2', e.y - (dy / len) * shorten);
+        l.setAttribute('stroke-linecap', 'round');
+        return l;
+      };
+      if (a.coach) { // white halo under a dashed line: readable on both square colours
+        const halo = mkLine();
+        halo.setAttribute('stroke', 'rgba(255, 255, 255, 0.85)');
+        halo.setAttribute('stroke-width', '0.27');
+        svg.appendChild(halo);
+      }
+      const line = mkLine();
       line.setAttribute('stroke', color);
-      line.setAttribute('stroke-width', '0.15');
-      line.setAttribute('stroke-linecap', 'round');
+      line.setAttribute('stroke-width', a.coach ? '0.17' : '0.15');
+      if (a.coach) line.setAttribute('stroke-dasharray', '0.34 0.2');
       line.setAttribute('marker-end', `url(#${id})`);
-      line.setAttribute('class', 'cb-arrow');
+      line.setAttribute('class', a.coach ? 'cb-arrow coach-arrow' : 'cb-arrow');
       line.dataset.from = a.from;
       line.dataset.to = a.to;
       svg.appendChild(line);

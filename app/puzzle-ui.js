@@ -5,6 +5,7 @@
 // after(), which is tied to a run token: Next / Retry / leaving puzzle mode bump the token, so a stale
 // timer or an answer that arrives late never touches the board.
 
+import { Chess } from './vendor/chess.js';
 import { Game } from './game.js';
 import * as store from './storage.js';
 import {
@@ -23,8 +24,11 @@ const ARROW_COLOR = 'rgba(14, 84, 160, .88)';
 
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const sq2 = (uci) => [uci.slice(0, 2), uci.slice(2, 4)];
+const GENERIC_THEMES = new Set(['short', 'long', 'veryLong', 'oneMove', 'advantage', 'crushing', 'equality', 'master', 'masterVsMaster', 'superGM', 'opening', 'middlegame', 'endgame']);
+const themeWords = (themes) => String(themes || '').split(' ').filter((t) => t && !GENERIC_THEMES.has(t))
+  .map((t) => (THEMES.find((x) => x.key === t) || { name: t.replace(/([A-Z])/g, ' $1').toLowerCase() }).name.toLowerCase());
 
-export function createPuzzleUI({ board, askPromotion, closePromotion }) {
+export function createPuzzleUI({ board, askPromotion, closePromotion, coach = { target() {} } }) {
   const el = {
     panel: $('puzzle-panel'),
     rating: $('pz-rating'),
@@ -161,6 +165,20 @@ export function createPuzzleUI({ board, askPromotion, closePromotion }) {
     el.retry.disabled = !canRetry;
     el.next.disabled = !ready;
     el.filter.disabled = !puzzles;
+
+    // M5 R3: "Why does it work?" only once the puzzle is over (solved, failed or the solution was shown)
+    const over = ready && (run.state === 'solved' || run.state === 'failed' || solution === 'done');
+    coach.target(over ? { key: `${run.id}:${run.state}:${solution || ''}`, build: whyInfo } : null);
+  }
+
+  /** Facts for the coach: the position the solver starts from, and the whole solution in SAN. */
+  function whyInfo() {
+    const c = new Chess(run.startFen);
+    const play = (u) => c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }).san;
+    play(run.moves[0]); // the opponent's first move
+    const fen = c.fen();
+    const solutionSan = run.moves.slice(1).map(play);
+    return { fen, userColor: run.color, themes: themeWords(run.themes), solutionSan };
   }
 
   // ---------- rating (P6: once per puzzle) ----------

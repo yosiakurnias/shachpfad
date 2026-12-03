@@ -27,6 +27,13 @@
   --hl-last-fill: rgba(230, 205, 60, .5);
   --board-frame: #6e4d31;
 
+  /* M5 coach: violet, distinct from every other mark (green selection, yellow last move, blue hint, red wrong) */
+  --coach-line: #4c1d95;
+  --coach-fill: rgba(124, 58, 237, .24);
+  --coach-arrow: #5b21b6;
+  --coach-ink: #5b21b6;
+  --coach-soft: #efe9fb;
+
   --header-h: 100px; /* two rows on narrow screens: title + mode tabs */
   --gap: 16px;
   color-scheme: light;
@@ -55,6 +62,8 @@
   --hl-last: #3a2a00;
   --hl-sel-fill: rgba(60, 160, 105, .4);
   --hl-last-fill: rgba(235, 205, 55, .5);
+  --coach-ink: #c9b6ff;
+  --coach-soft: #2d2547;
   color-scheme: dark;
 }
 
@@ -81,6 +90,8 @@
     --hl-last: #3a2a00;
     --hl-sel-fill: rgba(60, 160, 105, .4);
     --hl-last-fill: rgba(235, 205, 55, .5);
+    --coach-ink: #c9b6ff;
+    --coach-soft: #2d2547;
     color-scheme: dark;
   }
 }
@@ -104,9 +115,9 @@ body {
 .topbar {
   height: var(--header-h);
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: 52px 48px;
-  grid-template-areas: "brand opp" "modes modes";
+  grid-template-areas: "brand opp gear" "modes modes modes";
   align-items: center;
   column-gap: 12px;
   padding: 0 16px;
@@ -114,6 +125,21 @@ body {
   background: var(--surface);
 }
 .brand { grid-area: brand; }
+.icon-btn {
+  grid-area: gear;
+  width: 44px; height: 44px;
+  margin-right: -10px;
+  display: flex; align-items: center; justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--text); }
+.icon-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 0; }
 .opponent { grid-area: opp; justify-self: end; max-width: 100%; }
 .modes { grid-area: modes; display: flex; gap: 6px; }
 .mode-tab {
@@ -135,7 +161,7 @@ body {
 .mode-tab[aria-current="page"] { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 @media (min-width: 560px) {
   :root { --header-h: 52px; }
-  .topbar { grid-template-columns: auto auto minmax(0, 1fr); grid-template-rows: 52px; grid-template-areas: "brand modes opp"; column-gap: 20px; }
+  .topbar { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-rows: 52px; grid-template-areas: "brand modes opp gear"; column-gap: 20px; }
   .modes { justify-self: start; }
   .mode-tab { flex: none; min-width: 96px; }
 }
@@ -788,4 +814,150 @@ body[data-card="1"] #status { display: none; } /* the card replaces them while i
 @media (orientation: landscape) and (max-height: 560px), (min-width: 800px) {
   .rv-panel { overflow-y: auto; }
   .rv-moves { flex: 1 1 auto; max-height: none; }
+}
+
+
+/* ---------- M5: plan coach ---------- */
+/* coach marks on the board: a ::before layer, so they add to (never replace) last-move / check / review marks */
+.cb-sq.co-target::before, .cb-sq.co-weak::before, .cb-sq.co-key::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.cb-sq.co-target::before {
+  background: var(--coach-fill);
+  box-shadow: inset 0 0 0 max(3px, calc(var(--sq) * .06)) var(--coach-line), inset 0 0 0 max(5px, calc(var(--sq) * .1)) rgba(255, 255, 255, .9);
+}
+.cb-sq.co-weak::before {
+  border: max(3px, calc(var(--sq) * .06)) dashed var(--coach-line);
+  box-shadow: inset 0 0 0 max(3px, calc(var(--sq) * .06)) rgba(255, 255, 255, .85);
+}
+.cb-sq.co-key::before {
+  background: var(--coach-fill);
+  border: max(2px, calc(var(--sq) * .04)) solid var(--coach-line);
+  box-shadow: inset 0 0 0 max(2px, calc(var(--sq) * .04)) rgba(255, 255, 255, .9), inset 0 0 0 max(4px, calc(var(--sq) * .08)) var(--coach-line);
+}
+
+body[data-coach="off"] .coach-ui { display: none !important; }
+.coach-slot { display: contents; }
+.coach-card {
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0;
+  padding: 8px 12px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  border-left: 5px solid var(--coach-line);
+  background: var(--surface);
+  color: var(--text);
+}
+:root[data-theme="dark"] .coach-card { border-left-color: var(--coach-ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme]) .coach-card { border-left-color: var(--coach-ink); } }
+.coach-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.coach-title { font-size: .72rem; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--coach-ink); }
+.coach-badge {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--coach-ink);
+  background: var(--coach-soft);
+  color: var(--coach-ink);
+  font-size: .74rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.coach-why-now { margin: 0; font-size: .82rem; font-weight: 600; color: var(--text-muted); }
+.coach-part { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.coach-part[hidden] { display: none; }
+.coach-label { font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.coach-label[hidden] { display: none; }
+.coach-part + .coach-part { margin-top: 2px; }
+.coach-tactics { font-weight: 500; }
+/* "How to read moves": 44 px tap target without taking 44 px of card height */
+.coach-help {
+  align-self: flex-start; min-height: 44px; margin: -10px 0 -12px -6px; padding: 0 6px;
+  border: 0; background: none; color: var(--coach-ink); font: inherit; font-size: .8rem; font-weight: 700;
+  text-decoration: underline; text-underline-offset: 2px; cursor: pointer;
+}
+.coach-card[data-state="thinking"] .coach-help { display: none; }
+.coach-text { margin: 0; font-size: .95rem; line-height: 1.38; overflow-wrap: anywhere; }
+.coach-card[data-state="thinking"] .coach-text { color: var(--text-muted); font-style: italic; }
+.coach-notice { margin: 0; font-size: .82rem; font-weight: 600; color: var(--danger); }
+.coach-card[aria-busy="true"] .coach-head::after {
+  content: "";
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--coach-soft); border-top-color: var(--coach-ink);
+  animation: coach-spin .9s linear infinite;
+}
+@keyframes coach-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .coach-card[aria-busy="true"] .coach-head::after { animation: none; } }
+
+/* Plan button sits in the status bar (no extra row on a phone) */
+.btn-plan { flex: none; margin: -8px -12px -8px auto; padding: 0 16px; border-radius: 9px; border-color: var(--coach-ink); color: var(--coach-ink); background: var(--coach-soft); }
+.btn-plan:hover { background: var(--coach-soft); filter: brightness(.96); }
+.status[data-state="thinking"] .thinking-dots + .btn-plan { margin-left: 10px; }
+.coach-why { border-color: var(--coach-ink); color: var(--coach-ink); background: var(--coach-soft); }
+.coach-why:hover { background: var(--coach-soft); filter: brightness(.96); }
+body[data-card="1"] #coach-card { display: none; } /* the mistake card has its own */
+
+/* review panel: Why? row under the move controls */
+.rv-coach { display: flex; flex-direction: column; gap: 6px; }
+.rv-coach > .btn { align-self: stretch; }
+.mc-actions .coach-why { grid-column: 1 / -1; }
+.mistake-card .coach-card { margin-top: 2px; }
+.pz-why { align-self: stretch; }
+.panel .coach-card { flex: 0 1 auto; }
+
+/* settings sheet */
+.set-fields { gap: 6px; }
+.switch { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 4px; cursor: pointer; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.switch-text { font-weight: 600; }
+.switch-ui { flex: none; position: relative; width: 48px; height: 28px; border-radius: 14px; border: 2px solid var(--text-muted); background: var(--surface-2); transition: background .15s; }
+.switch-ui::after { content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--text-muted); transition: transform .15s, background .15s; }
+.switch input:checked + .switch-text + .switch-ui { background: var(--accent); border-color: var(--accent); }
+.switch input:checked + .switch-text + .switch-ui::after { transform: translateX(20px); background: var(--accent-text); }
+.switch input:focus-visible + .switch-text + .switch-ui { outline: 3px solid var(--accent); outline-offset: 2px; }
+.switch input:disabled ~ * { opacity: .45; }
+.switch input:disabled { cursor: default; }
+.set-note { margin: 0; padding: 0 4px; font-size: .88rem; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .switch-ui, .switch-ui::after { transition: none; } }
+
+/* portrait phones: a plan with two long parts stays compact (scrolls inside) instead of making the page much taller */
+@media (max-width: 799px) and (orientation: portrait) {
+  .coach-card { max-height: 34vh; overflow-y: auto; }
+  .coach-text { font-size: .88rem; line-height: 1.32; }
+  .rv-panel .coach-card, .mistake-card .coach-card { max-height: none; }
+}
+
+/* short landscape phones: the card must not push the panel off the screen */
+@media (orientation: landscape) and (max-height: 560px) {
+  .coach-card { padding: 6px 10px 8px; gap: 2px; max-height: 46%; overflow-y: auto; flex-shrink: 1; }
+  .coach-text { font-size: .85rem; line-height: 1.3; }
+  .coach-why-now { font-size: .76rem; }
+  .coach-head { min-height: 20px; }
+  .rv-panel .coach-card { max-height: none; }
+}
+@media (min-width: 800px) {
+  .panel .coach-card { max-height: 38%; overflow-y: auto; }
+  .rv-panel .coach-card { max-height: none; }
+}
+
+/* review: only the move list may shrink or grow; the graph, nav and coach row keep their height (QA M4, 3 Dec 2026) */
+.rv-review > * { flex-shrink: 0; }
+.rv-review > .rv-moves { flex-shrink: 1; }
+
+/* help sheet (S5) and its link in Settings */
+.help-backdrop { z-index: 60; }
+.set-help { align-self: stretch; margin-top: 4px; border-color: var(--coach-ink); color: var(--coach-ink); background: var(--coach-soft); }
+.help-lead, .help-sub { margin: 0; }
+.help-sub { font-size: .8rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-muted); }
+.help-list { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.help-list dt { font-size: .8rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--coach-ink); }
+.help-list dd { margin: 0; line-height: 1.4; }
+.help-examples { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; line-height: 1.35; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .help-sheet { display: flex; width: min(560px, 100%); gap: 8px; padding: 12px 14px; }
+  .help-sheet .sheet-title { font-size: 1.1rem; }
 }

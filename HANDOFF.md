@@ -1,4 +1,4 @@
-# Schachpfad — Handoff (2 Dec 2026)
+# Schachpfad — Handoff (3 Dec 2026)
 
 A chess-learning web app for Yosia. He knows the rules but has no strategy yet and blunders often.
 It runs on his Android phone and his laptop. Built by Claude acting as an orchestrator: a builder agent
@@ -11,16 +11,35 @@ Each milestone is accepted only when every criterion in `specs/` passes.
 | M1 Core board (rules, tap/drag, layouts) | ✅ Accepted and published |
 | M2 Bot games (Stockfish, levels 1–10) | ✅ Accepted by QA. Engine now bundled for GitHub Pages (see Hosting); live check on the phone pending |
 | M3 Puzzles | ✅ Accepted (Yosia tried it on his phone: "feels good"), merged (PR #1), live on GitHub Pages |
-| M4 Review loop | ✅ Built, QA-checked, reviewed (2 Dec 2026), on PR #2. Not yet on GitHub Pages; waiting for Yosia's phone test |
-| M5 AI coach + voice · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
+| M4 Review loop | ✅ Accepted, merged (PR #2), live on GitHub Pages and the artifact |
+| M5 Plan coach (Claude via artifact `sample`) | ✅ Built, QA-checked (93/93 after fixes), reviewed (3 Dec 2026), on PR #3. Waiting for Yosia to try the real Claude call in the artifact on his phone |
+| Voice coach (artifact `tts`) · Progress sync (artifact `db`) · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
 
-Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md`, `specs/M2-bot-games.md`, `specs/M3-puzzles.md`, `specs/M4-review-loop.md`.
+Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md`, `specs/M2-bot-games.md`, `specs/M3-puzzles.md`, `specs/M4-review-loop.md`, `specs/M5-coach.md`.
 
-**Live version:** a private claude.ai artifact, "Schachpfad"
-(https://claude.ai/artifact/KpfqFSXNu1RXDQYbEC2H12). It runs the earlier CDN-only build; the engine did not
-start there on Yosia's phone. That build is superseded by the hosting move below.
+## Hosting (updated 3 Dec 2026)
+- **Primary: the private claude.ai artifact "Schachpfad"** (https://claude.ai/artifact/KpfqFSXNu1RXDQYbEC2H12),
+  published from `app/` with every file in the `files` map (the `.wasm` with contentType `application/wasm`) and
+  `capabilities: {sample: {}}`. The bundled engine works there (Yosia checked on his phone, 3 Dec 2026). Only the
+  artifact can reach Claude (`sample`, on Yosia's Pro usage — the API is billed separately, so no API key).
+  Later: `db` for progress sync, `tts` for voice.
+- **Backup: GitHub Pages** (https://yosiakurnias.github.io/shachpfad/, `gh-pages` branch root = `app/`). No Claude
+  there: the coach shows engine-only "Engine tip" text.
 
-## Hosting: GitHub Pages (decided 2 Dec 2026)
+## M5 Plan coach (3 Dec 2026)
+- `app/coach.js` (no DOM): engine fact packet → prompt (templates `PROMPT_INSTRUCTIONS`/`PROMPT_TASKS` at the top,
+  edit there) → JSON answer validated against the position (bad squares/arrows dropped) → engine-only fallback.
+  Cost: modelTier "default", effort "low", cache 300 answers (re-validated on read), 60 calls/day, one call per
+  question even if asked twice in flight. `app/coach-ui.js`: coach card, Plan button, auto plans at key moments
+  (≤1 per 8 plies, user's turn only), Why? in review/fix/mistake card/puzzles (after finishing), settings sheet.
+- Spec change (manager, after QA): arrows may start on either side's piece, so opponent threats can be shown.
+- M5b (3 Dec 2026, Yosia's feedback after trying it): every plan has two parts, **Big plan** (strategy, from
+  position facts: pawn structure, king cover, development, files, bishop pair) and **Right now** (tactics, from engine
+  facts), from ONE Claude call. Moves are written in plain words with notation in brackets; "How to read moves" help
+  sheet. QA found 5 defects (all fixed with regression tests). Artifact Version 7.
+- Open: Yosia to try M5b on his phone.
+
+## Hosting history: GitHub Pages (decided 2 Dec 2026)
 - `app/` is served as plain static files from our own origin (repo `yosiakurnias/shachpfad`, expected URL
   `https://yosiakurnias.github.io/shachpfad/`). No artifact CSP and no sandbox; no special headers needed
   (single-threaded engine: no COOP/COEP).
@@ -100,6 +119,7 @@ To try the app by hand: `node tests/serve.mjs`, then open http://localhost:4173 
   - After a game, review it and rewind to the first big mistake; he finds the right move with help.
   - Then he keeps playing that position against the bot, with a hint at each new mistake, until he **wins the full game**.
 - **AI coach:** plain-English explanations from Claude, used only on a hint request or a big mistake. A voice coach reads the hints out loud.
+- **Plan coach (3 Dec 2026):** the coach teaches the PLAN (what to do as a whole, how it changes), short text + board visuals; voice later. Claude via the artifact `sample` capability on his Pro usage, as cheap as possible.
 - **Also wanted:** guided lessons, an openings trainer, endgame drills, his own rating plus a weak-spot tracker, and sound effects.
 - **Progress:** must sync between phone and laptop. On claude.ai that would use the artifact `db` capability.
   On GitHub Pages you need another plan, for example export/import or a small backend; ask him.

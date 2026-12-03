@@ -15,6 +15,9 @@
       <a class="mode-tab" id="mode-puzzles" href="#puzzles">Puzzles</a>
     </nav>
     <span class="opponent" id="opponent" aria-live="polite"></span>
+    <button type="button" class="icon-btn" id="btn-settings" aria-label="Settings" aria-haspopup="dialog" title="Settings">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6a.5.5 0 0 0 .1-.6l-2-3.5a.5.5 0 0 0-.6-.2l-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.6a.5.5 0 0 0-.5-.4h-4a.5.5 0 0 0-.5.4l-.4 2.6c-.6.2-1.2.6-1.7 1l-2.5-1a.5.5 0 0 0-.6.2l-2 3.5a.5.5 0 0 0 .1.6L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6a.5.5 0 0 0-.1.6l2 3.5c.1.2.4.3.6.2l2.5-1c.5.4 1.1.8 1.7 1l.4 2.6c0 .2.2.4.5.4h4c.3 0 .5-.2.5-.4l.4-2.6c.6-.2 1.2-.6 1.7-1l2.5 1c.2.1.5 0 .6-.2l2-3.5a.5.5 0 0 0-.1-.6L19.4 13ZM12 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Z"/></svg>
+    </button>
   </header>
 
   <main class="layout" id="layout">
@@ -69,6 +72,7 @@
         <span class="turn-dot" id="turn-dot" aria-hidden="true"></span>
         <span id="status-text">White to move</span>
         <span class="thinking-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <button type="button" class="btn coach-ui btn-plan" id="btn-plan" hidden>Plan</button>
       </div>
       <div class="controls">
         <button type="button" class="btn btn-primary" id="btn-new">New game</button>
@@ -76,6 +80,7 @@
         <button type="button" class="btn" id="btn-flip" aria-label="Flip board">Flip</button>
         <button type="button" class="btn" id="btn-resign">Resign</button>
       </div>
+      <div class="coach-slot" id="coach-slot"></div>
       <div class="practice-bar" id="practice-bar" hidden>
         <p class="practice-label" id="practice-label"></p>
         <div class="practice-actions" id="practice-actions">
@@ -89,7 +94,9 @@
         <div class="mc-actions">
           <button type="button" class="btn btn-primary" id="mc-takeback">Take back</button>
           <button type="button" class="btn" id="mc-playon">Play on</button>
+          <button type="button" class="btn coach-ui coach-why" id="mc-why" disabled>Why?</button>
         </div>
+        <div class="coach-slot" id="mc-coach-host"></div>
       </div>
       <div class="notice" id="engine-msg" role="status" hidden>
         <span id="engine-msg-text"></span>
@@ -126,12 +133,17 @@
         <button type="button" class="btn" id="rv-cancel">Cancel</button>
       </div>
       <div class="rv-sec rv-review" id="rv-review" hidden>
-        <div class="rv-nav">
+        <div class="rv-nav" id="rv-nav">
           <button type="button" class="btn rv-step" id="rv-prev" aria-label="Previous move">&#9664;</button>
           <button type="button" class="btn rv-step" id="rv-next" aria-label="Next move">&#9654;</button>
           <button type="button" class="btn btn-primary rv-main" id="rv-fix">Fix my first mistake</button>
           <button type="button" class="btn btn-primary rv-main" id="rv-new" hidden>New game</button>
         </div>
+        <div class="rv-coach coach-ui" id="rv-coach" hidden>
+          <button type="button" class="btn coach-why" id="btn-why" disabled title="Select one of your moves marked ?!, ? or ??">Why?</button>
+          <div class="coach-slot" id="rv-coach-card-host"></div>
+        </div>
+        <div class="coach-slot" id="rv-plan-host"></div>
         <p class="rv-ok" id="rv-ok" hidden>No big mistakes — well played!</p>
         <p class="rv-counts" id="rv-counts"></p>
         <svg class="rv-graph" id="rv-graph" role="img" aria-label="Win chance graph" viewBox="0 0 300 56" preserveAspectRatio="none"></svg>
@@ -174,6 +186,8 @@
         <button type="button" class="btn" id="pz-retry" disabled>Retry</button>
         <button type="button" class="btn btn-primary" id="pz-next" disabled>Next</button>
       </div>
+      <button type="button" class="btn coach-ui coach-why pz-why" id="pz-why" hidden>Why does it work?</button>
+      <div class="coach-slot" id="pz-coach-host"></div>
       <p class="pz-today" id="pz-today">Today: 0 solved / 0 tried</p>
     </aside>
   </main>
@@ -227,6 +241,45 @@
       <p class="result-detail" id="practice-empty" hidden>Nothing unfinished.</p>
       <div class="sheet-actions one">
         <button type="button" class="btn" id="practice-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop" id="settings-sheet" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <h2 class="sheet-title" id="settings-title">Settings</h2>
+      <fieldset class="field set-fields">
+        <legend>Coach</legend>
+        <label class="switch"><input type="checkbox" id="set-coach" checked><span class="switch-text">Coach</span><span class="switch-ui" aria-hidden="true"></span></label>
+        <label class="switch"><input type="checkbox" id="set-autoplan" checked><span class="switch-text">Plans at key moments</span><span class="switch-ui" aria-hidden="true"></span></label>
+        <p class="set-note" id="set-calls">Coach calls today: 0 / 60</p>
+        <p class="set-note" id="set-source"></p>
+        <button type="button" class="btn set-help" id="set-help">How to read moves</button>
+      </fieldset>
+      <div class="sheet-actions one">
+        <button type="button" class="btn btn-primary" id="settings-close">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="sheet-backdrop help-backdrop" id="help-sheet" hidden>
+    <div class="sheet help-sheet" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <h2 class="sheet-title" id="help-title">How to read moves</h2>
+      <p class="help-lead">Chess moves are written in a short code. The coach always says the move in words first, then shows the code in brackets.</p>
+      <dl class="help-list">
+        <div><dt>Pieces</dt><dd><b>K</b> king, <b>Q</b> queen, <b>R</b> rook, <b>B</b> bishop, <b>N</b> knight. No letter means a pawn.</dd></div>
+        <div><dt>Squares</dt><dd>Columns are <b>a</b> to <b>h</b>, left to right, and rows are <b>1</b> to <b>8</b>, counted from White's side. So <b>e4</b> is column e, row 4.</dd></div>
+        <div><dt>Symbols</dt><dd><b>x</b> takes a piece, <b>+</b> check, <b>#</b> checkmate, <b>O-O</b> castles short, <b>O-O-O</b> castles long, <b>=Q</b> promotes to a queen.</dd></div>
+      </dl>
+      <p class="help-sub">Examples</p>
+      <ul class="help-examples">
+        <li><b>Nf3</b> a knight moves to f3.</li>
+        <li><b>exd5</b> the pawn from the e-file takes the piece on d5.</li>
+        <li><b>Qxd5+</b> the queen takes on d5 and gives check.</li>
+        <li><b>O-O</b> the king castles short.</li>
+      </ul>
+      <div class="sheet-actions one">
+        <button type="button" class="btn btn-primary" id="help-close">Done</button>
       </div>
     </div>
   </div>

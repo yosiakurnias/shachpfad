@@ -12,8 +12,9 @@ Each milestone is accepted only when every criterion in `specs/` passes.
 | M2 Bot games (Stockfish, levels 1–10) | ✅ Accepted by QA. Engine now bundled for GitHub Pages (see Hosting); live check on the phone pending |
 | M3 Puzzles | ✅ Accepted (Yosia tried it on his phone: "feels good"), merged (PR #1), live on GitHub Pages |
 | M4 Review loop | ✅ Accepted, merged (PR #2), live on GitHub Pages and the artifact |
-| M5 Plan coach (Claude via artifact `sample`) | ✅ Built, QA-checked (93/93 after fixes), reviewed (3 Dec 2026), on PR #3. Waiting for Yosia to try the real Claude call in the artifact on his phone |
-| Voice coach (artifact `tts`) · Progress sync (artifact `db`) · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
+| M5 Plan coach (Claude via artifact `sample`) + M5b big plan / right now | ✅ Accepted (Yosia: "feels good"), merged (PR #3), live in the artifact (Version 7) |
+| M6a Progress sync (artifact `db` + `user`, `app/sync.js`) | ✅ Built, QA-checked (187/187 after fixes), reviewed (3 Dec 2026), artifact Version 8. Waiting for Yosia to check phone ↔ laptop |
+| Next: M6 openings trainer (decided 3 Dec 2026: Italian Game as White, 1…e5 vs 1.e4 and 1…d5 vs 1.d4 as Black; lesson → spaced-repetition move drill → play on vs bot with Big plan) · Voice coach (artifact `tts`, later) · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
 
 Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md`, `specs/M2-bot-games.md`, `specs/M3-puzzles.md`, `specs/M4-review-loop.md`, `specs/M5-coach.md`.
 
@@ -23,8 +24,9 @@ Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-co
   `capabilities: {sample: {}}`. The bundled engine works there (Yosia checked on his phone, 3 Dec 2026). Only the
   artifact can reach Claude (`sample`, on Yosia's Pro usage — the API is billed separately, so no API key).
   Later: `db` for progress sync, `tts` for voice.
-- **Backup: GitHub Pages** (https://yosiakurnias.github.io/shachpfad/, `gh-pages` branch root = `app/`). No Claude
-  there: the coach shows engine-only "Engine tip" text.
+- **GitHub Pages: retired** (Yosia, 3 Dec 2026: the coach can't work there). The `gh-pages` branch was emptied
+  (this session may not delete branches); to fully take the old site down Yosia turns Pages off in the repo's
+  Settings → Pages. Don't publish there again. The app still works without `window.claude` (engine tips).
 
 ## M5 Plan coach (3 Dec 2026)
 - `app/coach.js` (no DOM): engine fact packet → prompt (templates `PROMPT_INSTRUCTIONS`/`PROMPT_TASKS` at the top,
@@ -121,8 +123,9 @@ To try the app by hand: `node tests/serve.mjs`, then open http://localhost:4173 
 - **AI coach:** plain-English explanations from Claude, used only on a hint request or a big mistake. A voice coach reads the hints out loud.
 - **Plan coach (3 Dec 2026):** the coach teaches the PLAN (what to do as a whole, how it changes), short text + board visuals; voice later. Claude via the artifact `sample` capability on his Pro usage, as cheap as possible.
 - **Also wanted:** guided lessons, an openings trainer, endgame drills, his own rating plus a weak-spot tracker, and sound effects.
-- **Progress:** must sync between phone and laptop. On claude.ai that would use the artifact `db` capability.
-  On GitHub Pages you need another plan, for example export/import or a small backend; ask him.
+- **Progress:** syncs between phone and laptop through the artifact `db` (private path `data/users/<id>/sync_<key>`,
+  last writer wins by `updatedAt`, puzzle attempts merged, coach daily counter shared; `coach.cache.v1` stays local).
+  Spec `specs/M6a-sync.md`.
 
 ## QA follow-up (done 2 Dec 2026)
 - `qa/liveness-proof.qa.mjs` now asserts heartbeat gaps (max measured ≈ 1.0 s) and `crashes == 0`.

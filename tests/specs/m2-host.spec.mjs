@@ -8,7 +8,7 @@ const SHOTS = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '
 const ORIGIN = 'http://127.0.0.1:4173';
 const HOST_PAGE_CSP = "script-src 'self' 'unsafe-inline' https://unpkg.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net; connect-src 'self'; worker-src 'self' blob:";
 const STRICT_FILE_CSP = "script-src 'self'; connect-src 'self'";
-const MODULES = ['app.js', 'board.js', 'game.js', 'engine.js', 'levels.js', 'storage.js', 'fen.js', 'puzzles.js', 'puzzle-ui.js', 'review.js', 'review-ui.js', 'coach.js', 'coach-ui.js', 'vendor/chess.js'];
+const MODULES = ['app.js', 'board.js', 'game.js', 'engine.js', 'levels.js', 'storage.js', 'sync.js', 'fen.js', 'puzzles.js', 'puzzle-ui.js', 'review.js', 'review-ui.js', 'coach.js', 'coach-ui.js', 'vendor/chess.js'];
 
 const test = base.extend({
   open: async ({ page }, use) => {

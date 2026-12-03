@@ -7,7 +7,7 @@
 
 import { Chess } from './vendor/chess.js';
 import { Game } from './game.js';
-import * as store from './storage.js';
+import * as store from './sync.js'; // same load/save API as storage.js; synced keys also go to the db (M6a)
 import {
   PuzzleRun, THEMES, pickNext, rate, sanitizeProgress, STORAGE_KEY, MAX_ATTEMPTS,
 } from './puzzles.js';
@@ -474,6 +474,14 @@ export function createPuzzleUI({ board, askPromotion, closePromotion, coach = { 
     enter();
   });
   renderPanel();
+
+  // M6a: the rating / attempts changed on another device. The puzzle on screen keeps its own "current" record.
+  store.onRemote(STORAGE_KEY, () => {
+    const cur = progress.current;
+    progress = sanitizeProgress(store.load(STORAGE_KEY));
+    if (run && cur && cur.id === run.id) progress.current = cur;
+    renderPanel();
+  });
 
   return {
     enter,

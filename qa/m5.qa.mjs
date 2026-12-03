@@ -167,7 +167,8 @@ test.describe('K1/X3 access', () => {
     await openGame(page, QUIET2);
     await clickPlan(page);
     await waitPlan(page);
-    expect(await page.evaluate(() => window.__cl.uses)).toEqual(['sample']);
+    // M6a D3 (3 Dec 2026): the app also asks for db and user; sample must still be asked exactly once.
+    expect((await page.evaluate(() => window.__cl.uses)).filter((n) => n === 'sample')).toEqual(['sample']);
     const c = await clCalls(page);
     expect(c.length).toBe(1);
     expect(c[0].opts.modelTier).toBe('default');

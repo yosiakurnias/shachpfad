@@ -10,7 +10,7 @@
 
 import { Chess } from './vendor/chess.js';
 import { Game } from './game.js';
-import * as store from './storage.js';
+import * as store from './sync.js'; // same load/save API as storage.js; synced keys also go to the db (M6a)
 import { checkFen, isUci } from './fen.js';
 import { levelInfo } from './levels.js';
 import {
@@ -840,6 +840,8 @@ export function createReviewUI(ctx) {
   }
 
   const botBlocked = () => blockedNow();
+  /** M6a: something is running that a remote game must not interrupt (analysis, a review screen, a mistake check, a hint). */
+  const busy = () => screen !== 'none' || !!analysis || !!(practice && ((practice.check && (practice.check.status === 'running' || practice.check.status === 'card')) || (practice.hint && practice.hint.loading)));
   function blockedNow() {
     if (!practiceActive() || game.result()) return false;
     const n = game.history().length;
@@ -1176,6 +1178,8 @@ export function createReviewUI(ctx) {
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !el.sheet.hidden) closeSheet(); });
   renderListButton();
   renderChrome();
+  // M6a: the practice list changed on another device
+  store.onRemote(PRACTICE_KEY, () => { renderListButton(); if (!el.sheet.hidden) renderSheet(); });
 
   const hook = {
     setCheckTimeout(ms) { checkTimeout = Number(ms) > 0 ? Number(ms) : 10000; },
@@ -1213,6 +1217,7 @@ export function createReviewUI(ctx) {
     ownsBoard,
     ownsPanel,
     botBlocked,
+    busy,
     afterGameChange,
     afterSync,
     decorateResult,

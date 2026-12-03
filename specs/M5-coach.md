@@ -19,8 +19,8 @@ K2 Every request is built from an ENGINE FACT PACKET, never from the board alone
    to invent moves, and to answer as JSON.
 K3 Answers are parsed as JSON `{text, highlights:[{square, tone:"target"|"weak"|"key"}], arrows:[{from,to}]}`.
    `text` ≤ 320 characters, plain English for a beginner, no notation beyond SAN that appears in the facts.
-   Squares must be valid (a1–h8); arrows must start on a square holding one of the side's pieces in the FEN
-   (or the PV's piece); invalid visuals are dropped, never drawn; ≤ 3 highlights, ≤ 2 arrows. Unparseable or
+   Squares must be valid (a1–h8); arrows must start on a square holding a piece in the FEN — either side's, so an
+   opponent's threat can be shown (manager decision after QA, 3 Dec 2026) — or on a from-square of a move in the facts; invalid visuals are dropped, never drawn; ≤ 3 highlights, ≤ 2 arrows. Unparseable or
    empty answer → fallback text (K5), never an error on screen.
 K4 Cost control: model tier `"default"` with low effort (see the sample type definitions for the exact options);
    one call per explicit user action or per key moment (P1), never in a loop; answers cached by

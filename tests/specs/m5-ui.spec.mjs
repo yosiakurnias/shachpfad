@@ -61,7 +61,7 @@ const CLAUDE_SCRIPTS = {
   throws: "window.claude = { use() { throw new Error('boom'); } };",
   hang: 'window.claude = { use: () => new Promise(() => {}) };',
   sample: `window.__sampleCalls = [];
-    window.claude = { use: async (cap) => { window.__cap = cap; return async (prompt, opts) => {
+    window.claude = { use: async (cap) => { if (cap === 'sample') window.__cap = cap; return async (prompt, opts) => {
       window.__sampleCalls.push({ prompt, modelTier: opts && opts.modelTier, effort: opts && opts.effort });
       return { text: JSON.stringify({ text: 'Your plan: from window.claude.', highlights: [{ square: 'e4', tone: 'key' }], arrows: [] }) }; }; } };`,
 };

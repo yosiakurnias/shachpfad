@@ -4,7 +4,8 @@ import { Board } from './board.js';
 import { Game } from './game.js';
 import { Engine } from './engine.js';
 import { levelInfo, levelLabel } from './levels.js';
-import * as store from './storage.js';
+import * as store from './sync.js'; // same load/save API as storage.js; synced keys also go to the db (M6a)
+import { statusText as syncStatusText } from './sync.js';
 import { checkFen } from './fen.js';
 import { createPuzzleUI } from './puzzle-ui.js';
 import { createReviewUI } from './review-ui.js';
@@ -73,6 +74,9 @@ const engine = new Engine({ mode: forced });
 let engineState = 'loading'; // 'loading' | 'ready' | 'failed'
 let botToken = 0;
 let thinking = false;
+let lastGameChangeAt = 0; // ms of the last game change made on this device (M6a: a remote game waits for quiet)
+let botHoldUntil = 0; // after adopting a remote game, the originating device's bot gets a head start
+let setupAuto = false; // the first-visit setup sheet opened by itself (a remote game may replace it)
 let botDelayScale = 1; // tests may shorten the natural delay
 let botPaused = null; // bot settings while a crashed bot game continues as two players
 const stats = { botMoves: 0, botIllegal: 0, botFailures: 0, botTimes: [], lastError: '' };
@@ -199,6 +203,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function maybeBotMove() {
   const st = game.state();
+  if (Date.now() < botHoldUntil) { setTimeout(maybeBotMove, botHoldUntil - Date.now() + 25); return; }
   if (appMode !== 'play') return; // the bot only moves while the Play board is showing
   if (rv.botBlocked()) return; // practice: the user's last move is still being checked
   if (session.mode !== 'bot' || st.result || st.turn === session.userColor || thinking) return;
@@ -456,6 +461,7 @@ function sync(state) {
 
 game.onChange((state) => {
   if (batching) return;
+  if (!restoring) lastGameChangeAt = Date.now();
   coachUI.onGameChange(state); // first: cancels a plan that was asked about the previous position
   sync(state);
   rv.afterGameChange(state);
@@ -610,9 +616,9 @@ function openSetup() {
   $('setup-start').focus({ preventScroll: true });
 }
 
-function closeSetup() { ui.setup.hidden = true; }
+function closeSetup() { setupAuto = false; ui.setup.hidden = true; }
 
-ui.setupForm.addEventListener('change', updateSetupVisibility);
+ui.setupForm.addEventListener('change', () => { setupAuto = false; updateSetupVisibility(); });
 ui.level.addEventListener('input', renderLevelOut);
 $('level-down').addEventListener('click', () => { ui.level.value = String(Math.max(1, Number(ui.level.value) - 1)); renderLevelOut(); });
 $('level-up').addEventListener('click', () => { ui.level.value = String(Math.min(10, Number(ui.level.value) + 1)); renderLevelOut(); });
@@ -706,6 +712,7 @@ function setMode(next) {
     sync(game.state());
     rv.enter();
     maybeBotMove(); // the bot answers if it was its turn
+    store.applyPending(); // a remote game that waited for the Play board
   }
 }
 
@@ -739,12 +746,40 @@ for (const tab of [$('mode-play'), $('mode-puzzles')]) {
 // ---------- boot ----------
 if (!restoreGame()) {
   sync(game.state());
+  setupAuto = true;
   openSetup(); // first visit: choose a game (shown once Play is on screen)
 }
 applyMode();
 if (appMode === 'puzzles') puzzleUI.enter();
 maybeBotMove();
 coachUI.connect(); // Claude (claude.ai `sample`) lights up when it answers; the app never waits for it
+
+// ---------- M6a: progress sync (sync.js; the db is reached only there) ----------
+/** May a game from another device replace the one on screen now? Not during a move, bot search, analysis, coach request, drag or dialog. */
+store.setGate('game', () => appMode === 'play' && !thinking && !promoResolve && !board.isPressed() && !rv.busy() && !coachUI.busy()
+  && (ui.setup.hidden || setupAuto) && ui.confirm.hidden && Date.now() - lastGameChangeAt > 1500);
+store.onRemote('game', () => {
+  closeOverlays();
+  hideEngineNotice();
+  botPaused = null;
+  cancelBot();
+  rv.beforeNewGame();
+  coachUI.newGame();
+  botHoldUntil = Date.now() + 4000;
+  if (setupAuto) closeSetup();
+  restoreGame();
+});
+store.onRemote('setup', () => { prefs = sanitizePrefs(store.load('setup')); });
+const syncLine = $('set-sync');
+const showSync = (st) => { syncLine.textContent = syncStatusText(st); };
+store.onStatus(showSync);
+showSync(store.state());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') store.retry();
+  else store.flush().catch(() => {});
+});
+window.addEventListener('pagehide', () => { store.flush().catch(() => {}); });
+store.start();
 
 // Small hook for automated tests and later milestones (not a public API).
 window.schachpfad = {
@@ -757,6 +792,7 @@ window.schachpfad = {
   get mode() { return appMode; },
   puzzles: puzzleUI.hook,
   coach: coachUI.hook,
+  sync: { state: () => store.state(), flush: () => store.flush(), retry: () => store.retry(true), text: () => syncLine.textContent },
   review: rv.hook,
   get engineState() { return engineState; },
   loadFen(fen) {

@@ -154,6 +154,9 @@ export class Board {
 
   getOrientation() { return this.orientation; }
 
+  /** True while a tap or drag is in progress (a remote game must not replace the board under a finger). */
+  isPressed() { return !!this.press; }
+
   flip() { this.setOrientation(this.orientation === 'white' ? 'black' : 'white'); }
 
   onMove(cb) { this.moveCb = cb; }

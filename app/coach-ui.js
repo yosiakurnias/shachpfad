@@ -14,9 +14,9 @@
 //    dropped when the pieces on the board are not the ones the answer is about.
 
 import {
-  Coach, fallback, factPacket, keyMoment, afterPlan, makeAsk, validateAnswer, DAILY_CAP, MAX_TEXT, MAX_PART,
+  Coach, fallback, factPacket, keyMoment, afterPlan, makeAsk, validateAnswer, DAILY_CAP, MAX_TEXT, MAX_PART, STORE_KEY,
 } from './coach.js';
-import * as store from './storage.js';
+import * as store from './sync.js'; // same load/save API as storage.js; synced keys also go to the db (M6a)
 import { checkFen } from './fen.js';
 
 const $ = (id) => document.getElementById(id);
@@ -534,8 +534,8 @@ export function createCoachUI(ctx) {
     setSource.textContent = settings.enabled ? sourceText : 'The coach is off.';
     renderCalls();
   }
-  function applySettings() {
-    store.save(SETTINGS_KEY, { enabled: settings.enabled, autoplan: settings.autoplan });
+  function applySettings(persist = true) {
+    if (persist) store.save(SETTINGS_KEY, { enabled: settings.enabled, autoplan: settings.autoplan });
     if (!settings.enabled) {
       slots.forEach((s) => { cancelSlot(s); });
       clearVisuals();
@@ -595,6 +595,15 @@ export function createCoachUI(ctx) {
 
   renderSettings();
 
+  // M6a: another device changed the coach switches or the daily call counter
+  store.onRemote(SETTINGS_KEY, (v) => {
+    if (!isObj(v)) return;
+    settings.enabled = v.enabled !== false;
+    settings.autoplan = v.autoplan !== false;
+    applySettings(false);
+  });
+  store.onRemote(STORE_KEY, () => renderCalls());
+
   const hook = {
     /** Tests: replace Claude with fn(prompt, {signal}) -> object | JSON text (or null for none). */
     setSampler(fn) {
@@ -621,7 +630,7 @@ export function createCoachUI(ctx) {
   };
 
   return {
-    hook, connect, onGameChange, newGame, modeChanged, refresh, saveState, restore,
+    hook, connect, busy: () => slots.some((s) => s.busy), onGameChange, newGame, modeChanged, refresh, saveState, restore,
     review: reviewApi, mistake: mistakeApi, puzzle: puzzleApi, clearVisuals,
   };
 }

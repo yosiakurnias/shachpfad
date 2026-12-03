@@ -328,6 +328,7 @@ export function createReviewUI(ctx) {
     el.back.textContent = 'Back';
     el.back.setAttribute('aria-label', screen === 'fix' ? 'Back to the review' : 'Back to the result');
     if (screen === 'fix') placeHint(el.fixActions); else placeHint(el.barActions);
+    ctx.coach.review.place(screen);
   }
 
   function setStatus(text, state = 'play', dot = '') {
@@ -491,6 +492,11 @@ export function createReviewUI(ctx) {
     scrollToCurrent();
     renderGraph();
     drawReviewBoard();
+    // M5 R1: "Why?" explains the selected labelled move of the user's
+    const sel = rvw.index > 0 ? classified[rvw.index - 1] : null;
+    ctx.coach.review.target(sel && sel.label && sel.color === rvw.src.userColor
+      ? { key: `review:${rvw.index}`, fen: plies[rvw.index].fen, beforeFen: plies[rvw.index - 1].fen, uci: sel.uci, userColor: rvw.src.userColor, ply: sel.ply }
+      : null);
   }
 
   function scrollToCurrent() {
@@ -611,6 +617,8 @@ export function createReviewUI(ctx) {
     fix.msg = `You played ${m.san} here (${m.label}). Find a better move.`;
     setScreen('fix');
     renderFix();
+    // M5 R2: "Why?" in the fix step explains the mistake being fixed
+    ctx.coach.review.target({ key: `fix:${m.ply}`, fen: afterPly.fen, beforeFen: before.fen, uci: m.uci, userColor: rvw.src.userColor, ply: m.ply });
   }
 
   function hintVisuals(step) {
@@ -866,7 +874,7 @@ export function createReviewUI(ctx) {
     const afterFen = fens[n];
     const uci = hist[n - 1];
     const p = practice;
-    p.check = { ply: n, fen: afterFen, status: 'running' };
+    p.check = { ply: n, fen: afterFen, status: 'running', before, uci };
     ctx.render();
     // a check that never answers must not hold the game up for ever: after a while the move counts as unchecked
     after(checkTimeout, () => {
@@ -880,7 +888,7 @@ export function createReviewUI(ctx) {
       const lab = labelOf(loss);
       if (lab === 'mistake' || lab === 'blunder') {
         p.check = {
-          ply: n, fen: afterFen, status: 'card', label: lab, loss, san: game.history()[n - 1],
+          ply: n, fen: afterFen, status: 'card', label: lab, loss, san: game.history()[n - 1], before, uci,
           better: b.best && b.best.uci !== uci ? b.best.san : null,
         };
         ctx.render();
@@ -944,6 +952,9 @@ export function createReviewUI(ctx) {
     const card = on && practice.check && practice.check.status === 'card' ? practice.check : null;
     el.card.hidden = !card;
     document.body.dataset.card = card ? '1' : '';
+    ctx.coach.mistake.target(card
+      ? { key: `mc:${card.ply}:${card.fen}`, fen: card.fen, beforeFen: card.before, uci: card.uci, userColor: practice.entry.color, ply: card.ply }
+      : null);
     if (card) {
       el.cardTitle.textContent = card.label === 'blunder' ? 'That\'s a blunder (??)' : 'That\'s a mistake (?)';
       el.cardDetail.textContent = `${card.san} lost a lot.${card.better ? ` A better move was ${card.better}.` : ''}`;
@@ -1085,6 +1096,7 @@ export function createReviewUI(ctx) {
     analysis = null; rvw = null; fix = null; practice = null; lastError = '';
     el.card.hidden = true;
     document.body.dataset.card = '';
+    ctx.coach.mistake.target(null);
     closeSheet();
     setScreen('none');
   }

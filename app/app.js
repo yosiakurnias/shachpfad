@@ -9,6 +9,7 @@ import { checkFen } from './fen.js';
 import { createPuzzleUI } from './puzzle-ui.js';
 import { createReviewUI } from './review-ui.js';
 import { LABEL_SYMBOL } from './review.js';
+import { createCoachUI } from './coach-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const pieceUrl = (color, type) => `pieces/cburnett/${color}${type.toUpperCase()}.svg`;
@@ -256,7 +257,22 @@ ui.promo.addEventListener('click', (e) => {
 $('promo-cancel').addEventListener('click', () => closePromotion(null));
 
 // ---------- user moves ----------
-const puzzleUI = createPuzzleUI({ board, askPromotion, closePromotion: () => closePromotion(null) });
+// M5: the plan coach (cards, Plan / Why? buttons, settings sheet). It reaches the rest of the app only through these callbacks.
+const coachUI = createCoachUI({
+  board,
+  game,
+  engine,
+  engineReady,
+  engineState: () => engineState,
+  session: () => session,
+  isBotGame: () => botGame,
+  isPlay: () => appMode === 'play',
+  ownsBoard: () => rv.ownsBoard(),
+  botBlocked: () => rv.botBlocked(),
+  saveGame: () => saveGame(),
+});
+
+const puzzleUI = createPuzzleUI({ board, askPromotion, closePromotion: () => closePromotion(null), coach: coachUI.puzzle });
 
 const rv = createReviewUI({
   board,
@@ -278,6 +294,7 @@ const rv = createReviewUI({
   leaveToSetup: () => { startGame({ mode: 'human' }); openSetup(); },
   openSetup: () => openSetup(),
   onScreen: () => applyMode(),
+  coach: coachUI,
 });
 
 board.onMove(async ({ from, to }) => {
@@ -401,6 +418,7 @@ function sync(state) {
     else interactive = state.turn === 'w' ? 'white' : 'black';
     board.setInteractive(interactive);
   }
+  coachUI.refresh(state);
 
   const side = COLOR_NAME[state.turn];
   ui.turnDot.className = 'turn-dot ' + (state.turn === 'w' ? 'white' : 'black');
@@ -438,6 +456,7 @@ function sync(state) {
 
 game.onChange((state) => {
   if (batching) return;
+  coachUI.onGameChange(state); // first: cancels a plan that was asked about the previous position
   sync(state);
   rv.afterGameChange(state);
   maybeBotMove();
@@ -462,6 +481,7 @@ function saveGame() {
     orientation: appMode === 'play' ? board.getOrientation() : playOrientation,
     date: gameDate,
     practice: rv.saveState(),
+    coach: coachUI.saveState(),
   });
 }
 
@@ -490,6 +510,7 @@ function restoreGame() {
       mistakeSan: typeof pr.mistakeSan === 'string' ? pr.mistakeSan : '', moves: s.moves, status: 'unfinished',
     }, { cleared: pr.cleared, marks: pr.marks, outcome: pr.outcome });
   }
+  coachUI.restore(s.coach);
   sync(game.state());
   rv.afterGameChange(game.state());
   return true;
@@ -511,6 +532,7 @@ function startGame({ mode = 'human', color = 'w', level = 2, fen = null } = {}) 
   botPaused = null;
   cancelBot();
   rv.beforeNewGame();
+  coachUI.newGame();
   const userColor = color === 'random' ? (Math.random() < 0.5 ? 'w' : 'b') : (color === 'b' ? 'b' : 'w');
   session = { mode: mode === 'bot' && engineState !== 'failed' ? 'bot' : 'human', userColor, level: levelInfo(level).level };
   resultDismissed = false;
@@ -529,6 +551,7 @@ function launchPractice(entry, st = {}) {
   botPaused = null;
   cancelBot();
   rv.beforeNewGame();
+  coachUI.newGame();
   session = { mode: 'bot', userColor: entry.color, level: levelInfo(entry.level).level };
   botGame = true;
   gameDate = entry.sourceGameDate || localDate();
@@ -545,6 +568,7 @@ function takeBackPlies(n) {
   batching = true;
   try { for (let i = 0; i < n; i++) game.undo(); } finally { batching = false; }
   animateNext = true;
+  coachUI.onGameChange(game.state());
   sync(game.state());
   rv.afterGameChange(game.state());
 }
@@ -660,6 +684,7 @@ $('result-close').addEventListener('click', () => { resultDismissed = true; ui.r
 // ---------- switching modes (U1, U2) ----------
 function setMode(next) {
   if (next === appMode) return;
+  coachUI.modeChanged();
   if (next === 'puzzles') {
     // leave Play: nothing of the game is changed, only the bot's search is cancelled
     playOrientation = board.getOrientation();
@@ -719,6 +744,7 @@ if (!restoreGame()) {
 applyMode();
 if (appMode === 'puzzles') puzzleUI.enter();
 maybeBotMove();
+coachUI.connect(); // Claude (claude.ai `sample`) lights up when it answers; the app never waits for it
 
 // Small hook for automated tests and later milestones (not a public API).
 window.schachpfad = {
@@ -730,12 +756,14 @@ window.schachpfad = {
   get thinking() { return thinking; },
   get mode() { return appMode; },
   puzzles: puzzleUI.hook,
+  coach: coachUI.hook,
   review: rv.hook,
   get engineState() { return engineState; },
   loadFen(fen) {
     if (!checkFen(fen).ok) return false;
     closeOverlays(); cancelBot(); resultDismissed = false;
     rv.beforeNewGame();
+    coachUI.newGame();
     return game.load(fen);
   },
   startGame,

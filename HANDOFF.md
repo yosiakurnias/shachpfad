@@ -12,7 +12,7 @@ Each milestone is accepted only when every criterion in `specs/` passes.
 | M2 Bot games (Stockfish, levels 1–10) | ✅ Accepted by QA. Engine now bundled for GitHub Pages (see Hosting); live check on the phone pending |
 | M3 Puzzles | ✅ Accepted (Yosia tried it on his phone: "feels good"), merged (PR #1), live on GitHub Pages |
 | M4 Review loop | ✅ Accepted, merged (PR #2), live on GitHub Pages and the artifact |
-| M5 Plan coach (Claude via artifact `sample`) | ✅ Built, QA-checked (93/93 after fixes), reviewed (3 Dec 2026), on PR #3. Waiting for Yosia to try the real Claude call in the artifact on his phone |
+| M5 Plan coach (Claude via artifact `sample`) + M5b big plan / right now | ✅ Accepted (Yosia: "feels good"), merged (PR #3), live in the artifact (Version 7) |
 | Voice coach (artifact `tts`) · Progress sync (artifact `db`) · M6 Lessons/openings/endgames · M7 Kingdom RPG journey · M8 Polish | Not started |
 
 Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-core-board.md`, `specs/M2-bot-games.md`, `specs/M3-puzzles.md`, `specs/M4-review-loop.md`, `specs/M5-coach.md`.
@@ -23,8 +23,9 @@ Full product requirements: `specs/PROJECT.md`. Acceptance criteria: `specs/M1-co
   `capabilities: {sample: {}}`. The bundled engine works there (Yosia checked on his phone, 3 Dec 2026). Only the
   artifact can reach Claude (`sample`, on Yosia's Pro usage — the API is billed separately, so no API key).
   Later: `db` for progress sync, `tts` for voice.
-- **Backup: GitHub Pages** (https://yosiakurnias.github.io/shachpfad/, `gh-pages` branch root = `app/`). No Claude
-  there: the coach shows engine-only "Engine tip" text.
+- **GitHub Pages: retired** (Yosia, 3 Dec 2026: the coach can't work there). The `gh-pages` branch was emptied
+  (this session may not delete branches); to fully take the old site down Yosia turns Pages off in the repo's
+  Settings → Pages. Don't publish there again. The app still works without `window.claude` (engine tips).
 
 ## M5 Plan coach (3 Dec 2026)
 - `app/coach.js` (no DOM): engine fact packet → prompt (templates `PROMPT_INSTRUCTIONS`/`PROMPT_TASKS` at the top,
